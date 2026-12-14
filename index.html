@@ -71,12 +71,58 @@ while((m=re.exec(l))){const w=m[0];let r=w;if(!IGN.test(w)){const rr=[];for(cons
 if(out.length<m.index)out+=' '.repeat(m.index-out.length);else if(out&&!/\s$/.test(out))out+=' ';out+=r}
 return any?out:null}
 function firstChord(t){for(const l of t.split('\n')){const rec=[];if(tokLine(l,0,rec)!==null&&rec[0])return show({...rec[0],b:null,pre:'',tail:rec[0].tail.replace(/[()]/g,'')},0)}return''}
-function load(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});let d={edits:{},added:[],deleted:[]};try{const r=localStorage.getItem('songs_v2');if(r)d=JSON.parse(r)}catch(e){}
-songs=BASE.filter(b=>!(d.deleted||[]).includes(b.id)).map(b=>({...b,...((d.edits||{})[b.id]||{})})).concat(d.added||[])}
-function save(){try{const bm=Object.fromEntries(BASE.map(b=>[b.id,b])),edits={},added=[];
-songs.forEach(s=>{const b=bm[s.id];if(!b)added.push(s);else if(b.title!==s.title||b.key!==s.key||b.text!==s.text)edits[s.id]={title:s.title,key:s.key,text:s.text}});
-const deleted=BASE.filter(b=>!songs.some(s=>s.id===b.id)).map(b=>b.id);
-localStorage.setItem('songs_v2',JSON.stringify({edits,added,deleted}))}catch(e){}}
+const DB_URL = 'https://acordes-77dfc-default-rtdb.europe-west1.firebasedatabase.app/canciones.json';
+
+async function load() {
+  BASE.forEach(b => { b.key = b.key || firstChord(b.text); });
+  let d = { edits: {}, added: [], deleted: [] };
+  try {
+    const r = localStorage.getItem('songs_v2');
+    if (r) d = JSON.parse(r);
+  } catch (e) {}
+  applyData(d);
+
+  try {
+    const res = await fetch(DB_URL);
+    if (res.ok) {
+      const cloud = await res.json();
+      if (cloud) {
+        localStorage.setItem('songs_v2', JSON.stringify(cloud));
+        applyData(cloud);
+        draw();
+      }
+    }
+  } catch (e) {}
+}
+
+function applyData(d) {
+  songs = BASE
+    .filter(b => !(d.deleted || []).includes(b.id))
+    .map(b => ({ ...b, ...((d.edits || {})[b.id] || {}) }))
+    .concat(d.added || []);
+}
+
+function save() {
+  try {
+    const bm = Object.fromEntries(BASE.map(b => [b.id, b])), edits = {}, added = [];
+    songs.forEach(s => {
+      const b = bm[s.id];
+      if (!b) added.push(s);
+      else if (b.title !== s.title || b.key !== s.key || b.text !== s.text) {
+        edits[s.id] = { title: s.title, key: s.key, text: s.text };
+      }
+    });
+    const deleted = BASE.filter(b => !songs.some(s => s.id === b.id)).map(b => b.id);
+    const payload = { edits, added, deleted };
+
+    localStorage.setItem('songs_v2', JSON.stringify(payload));
+    fetch(DB_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  } catch (e) {}
+}
 
 function shift(){return st.t-st.capo}
 function renderText(text){const s=shift();return text.split('\n').map(l=>{const t=tokLine(l,s);return t!==null?'<span class=\"c\">'+esc(t)+'</span>':esc(l)}).join('\n')}
