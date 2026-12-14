@@ -18,13 +18,16 @@ main{max-width:640px;margin:0 auto;padding:14px}
 h1{font-size:22px;margin:4px 0 12px}
 input,textarea,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
 input[type="checkbox"]{width:auto;accent-color:var(--ac);transform:scale(1.15);cursor:pointer}
-textarea{font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:50vh;white-space:pre;overflow:auto}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:50vh;white-space:pre;overflow:auto;line-height:1.45}
 button{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
 button.p{background:var(--ac);color:#111;font-weight:700;border-color:var(--ac)}
-button.d{color:#c0392b}
+button.d{color:#e05244}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .item{display:block;width:100%;text-align:left;margin:8px 0;padding:13px}
 .item small{color:var(--mu)}
+.srow{display:flex;gap:6px;align-items:stretch;margin:8px 0}
+.srow .item{flex:1;margin:0;min-width:0}
+.srow .delb{padding:0 12px;flex-shrink:0;white-space:nowrap}
 .ctl{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin:10px 0}
 .ctl .row{margin:4px 0;justify-content:space-between}
 .ctl b{min-width:52px;text-align:center;display:inline-block}
@@ -65,25 +68,50 @@ const NSP=['DO','DO#','RE','RE#','MI','FA','FA#','SOL','SOL#','LA','LA#','SI'],N
 const IA={C:0,D:2,E:4,F:5,G:7,A:9,B:11},IS={do:0,re:2,mi:4,fa:5,sol:7,la:9,si:11};
 const SUF=String.raw`(?:maj|min|dim|aug|m|M|-|\+|°)?\d*(?:maj|M)?(?:(?:sus|add)\d*)*(?:\([^)]*\))?`;
 const RA=new RegExp('^([A-G])([#b]?)('+SUF+')$'),RS=new RegExp('^(do|re|mi|fa|sol|la|si)([#b]?)('+SUF+')$','i');
-const LAB=/^\s*(?:intro|final|interludio|puente|coro|pre-?co(?:ro)?|estribillo)\s*[:.]?\s*/i,IGN=/^(?:[-|\/\\.:]+|\(?[xX]?\d+[xX]?\)?)$/;
+const SEC=/^(?:intro(?:ducci[oó]n)?|final|interludio|puente|coro|pre-?co(?:ro)?|estribillo|verso|estrofa|outro|coda|hombres|mujeres)(?:\s*\([^)]*\))?$/i;
+const LAB=/^\s*(?:intro(?:ducci[oó]n)?|final|interludio|puente|coro|pre-?co(?:ro)?|estribillo|verso|estrofa|outro|coda)\s*[:.]?\s*/i;
+const IGN=/^(?:[-|\/\\.:…]+|\(?[xX]?\d+[xX]?\)?|\([A-Ga-g][#b]?\))$/;
 let songs=[],cur=null,st={t:0,capo:0,fs:14,flat:false},q='',view='list',editing=null;
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 function pn(s){let m=RA.exec(s);if(m)return{sp:0,r:m[1],a:m[2],suf:m[3]};m=RS.exec(s);if(m)return{sp:1,r:m[1],a:m[2],suf:m[3]};return null}
 function pb(s){let m=/^([A-G])([#b]?)$/.exec(s);if(m)return{sp:0,r:m[1],a:m[2],suf:''};m=/^(do|re|mi|fa|sol|la|si)([#b]?)$/i.exec(s);return m?{sp:1,r:m[1],a:m[2],suf:''}:null}
-function pc(w){const m=/^(\(?)([^/]*?)(?:\/([^/)]*?))?(-*\)?)$/.exec(w);if(!m)return null;const n=pn(m[2]);if(!n)return null;let b=null;if(m[3]){b=pb(m[3]);if(!b)return null}return{pre:m[1],n,b,tail:m[4]}}
+function splitCluster(s){if(!/^[A-G][A-Gb#mM0-9susaddimaug+-]*$/.test(s)||s.length<2||s.length>10)return null;const res=[];let i=0;while(i<s.length){const m=/^([A-G][#b]?(?:maj|min|dim|aug|m|M|-|\+)?\d*(?:sus|add)?\d*)/.exec(s.slice(i));if(!m||!m[1])return null;const c=pc(m[1]);if(!c)return null;res.push(c);i+=m[1].length}return res.length>1?res:null}
+function pc(w){const m=/^(\/*\(?)([^/]*?)(?:\/([^/)]*?))?(-*\)*\/*(?:\(?[xX]?\d+[xX]?\)?)?)$/.exec(w);if(!m)return null;const n=pn(m[2]);if(!n)return null;let b=null;if(m[3]){b=pb(m[3]);if(!b)return null}return{pre:m[1],n,b,tail:m[4]}}
 function sn(n,s,f){const v=n.sp?IS[n.r.toLowerCase()]:IA[n.r];const i=(((v+(n.a==='#'?1:n.a==='b'?-1:0)+s)%12)+12)%12,fl=f||n.a==='b';if(!n.sp)return(fl?NF:NS)[i];const x=(fl?NFP:NSP)[i];return n.r===n.r.toUpperCase()?x:x[0]+x.slice(1).toLowerCase()}
 function show(c,s){const f=st.flat;return c.pre+sn(c.n,s,f)+c.n.suf+(c.b?'/'+sn(c.b,s,f):'')+c.tail}
-function tokLine(l,s,rec){const lm=LAB.exec(l),h=lm?lm[0]:'',re=/\S+/g;re.lastIndex=h.length;let out=h,m,any=0;
-while((m=re.exec(l))){const w=m[0];let r=w;if(!IGN.test(w)){const rr=[];for(const p of w.split(/-(?=[A-Za-z])/)){const c=pc(p);if(!c)return null;any++;if(rec)rec.push(c);rr.push(show(c,s))}r=rr.join('-')}
-if(out.length<m.index)out+=' '.repeat(m.index-out.length);else if(out&&!/\s$/.test(out))out+=' ';out+=r}
-return any?out:null}
-function firstChord(t){for(const l of t.split('\n')){const rec=[];if(tokLine(l,0,rec)!==null&&rec[0])return show({...rec[0],b:null,pre:'',tail:rec[0].tail.replace(/[()]/g,'')},0)}return''}
+function transWord(w,s,rec){if(IGN.test(w))return{ok:true,txt:w};const parts=w.split(/-(?=[A-Za-z])/);const rr=[];for(const p of parts){let c=pc(p);if(c){if(rec)rec.push(c);rr.push(show(c,s))}else{const cl=splitCluster(p);if(!cl)return{ok:false,txt:w};if(rec)rec.push(...cl);rr.push(cl.map(x=>show(x,s)).join(''))}}return{ok:true,txt:rr.join('-'),chord:true}}
+function tokLine(l,s,rec){if(!l.trim())return null;const lm=LAB.exec(l),h=lm?lm[0]:'',rest=l.slice(h.length);if(!rest.trim())return null;
+const re=/\S+/g;let out=h,m,chords=0,words=0,seg=[],allOk=true;
+while((m=re.exec(rest))){const w=m[0],pos=h.length+m.index,r=transWord(w,s,rec);words++;if(r.chord)chords++;else if(!r.ok)allOk=false;seg.push({w,pos,r})}
+if(!chords)return null;
+if(allOk){for(const x of seg){if(out.length<x.pos)out+=' '.repeat(x.pos-out.length);else if(out&&!/\s$/.test(out))out+=' ';out+=x.r.txt}return out}
+let curPos=0,anyRun=false;out='';
+for(let i=0;i<seg.length;i++){const x=seg[i];let txt=x.w;if(x.r.chord){const prevOk=i>0&&(seg[i-1].r.chord||IGN.test(seg[i-1].w)),nextOk=i+1<seg.length&&(seg[i+1].r.chord||IGN.test(seg[i+1].w)),bigGap=i>0&&x.pos-(seg[i-1].pos+seg[i-1].w.length)>=4;if(prevOk||nextOk||bigGap||(i===0&&seg.length===1)){txt=x.r.txt;anyRun=true}}
+if(out.length<x.pos)out+=' '.repeat(x.pos-out.length);else if(out&&!/\s$/.test(out))out+=' ';out+=txt;curPos=out.length}
+return anyRun?out:null}
+function firstChord(t){for(const l of t.split('\n')){const rec=[];if(tokLine(l,0,rec)!==null&&rec[0])return show({...rec[0],b:null,pre:'',tail:rec[0].tail.replace(/[()/]/g,'')},0)}return''}
+function isSectionOnly(l){const t=l.trim().replace(/[:.\-]+$/,'').trim();return t.length>0&&SEC.test(t)}
+function formatSongText(raw){const lines=raw.replace(/\r\n?/g,'\n').split('\n'),clean=[];
+for(let i=0;i<lines.length;i++){const l=lines[i];if(!l.trim())continue;
+const lm=LAB.exec(l);if(lm&&l.slice(lm[0].length).trim()&&tokLine(l,0)!==null){const lbl=lm[0].replace(/[:.\s]+$/,'').trim(),chords=l.slice(lm[0].length).trim();clean.push({t:'sec',v:lbl.toUpperCase()});clean.push({t:'chord',v:chords});continue}
+if(isSectionOnly(l)){clean.push({t:'sec',v:l.trim().replace(/[:.\-]+$/,'').trim().toUpperCase()});continue}
+if(tokLine(l,0)!==null){clean.push({t:'chord',v:l.replace(/\s+$/,'')})}else{clean.push({t:'lyric',v:l.replace(/\s+$/,'')})}}
+const out=[];for(let i=0;i<clean.length;i++){const c=clean[i],prev=clean[i-1];
+if(c.t==='sec'){if(out.length)out.push('');out.push(c.v)}
+else if(c.t==='chord'){if(prev&&prev.t==='lyric')out.push('');out.push(c.v)}
+else{if(!prev||prev.t!=='chord'){if(out.length)out.push('');out.push('')}out.push(c.v)}}
+return out.join('\n')}
 const DB='https://acordes-77dfc-default-rtdb.europe-west1.firebasedatabase.app';
 async function R(p,m,b){const o={method:m||'GET'};if(b!==undefined){o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(b)}const r=await fetch(DB+p+'.json',o);if(!r.ok)throw new Error('net');return r.json()}
 const $=id=>document.getElementById(id),v=id=>$(id).value,ea=s=>esc(s).replace(/"/g,'&quot;');
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),rs=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
 async function hp(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:100000,hash:'SHA-256'},k,256))}
+const LC=new Map(),nz=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const gk=n=>nz(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const tKey=t=>nz(t).replace(/[^a-z0-9]+/g,' ').trim();
+const xKey=t=>nz(t).replace(/\s+/g,' ').trim();
+function isDup(list,title,text,skipId){const tk=tKey(title),xk=xKey(text);return list.some(s=>s.id!==skipId&&((tk&&tKey(s.title)===tk)||(xk.length>25&&xKey(s.text)===xk)))}
+function dedup(list){const seenT=new Set(),seenX=new Set(),out=[];for(const s of list){const tk=tKey(s.title),xk=xKey(s.text);if((tk&&seenT.has(tk))||(xk.length>25&&seenX.has(xk)))continue;if(tk)seenT.add(tk);if(xk.length>25)seenX.add(xk);out.push(s)}return out}
 let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='';
 try{if(me)MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){}
 const saveMG=()=>{if(me)try{localStorage.setItem('ac_groups_'+me,JSON.stringify(MG))}catch(e){}};
@@ -91,8 +119,8 @@ function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';cle
 function err(t){const e=$('er');if(e)e.textContent=t}
 function norm(d){d=d||{};const o=x=>Array.isArray(x)?Object.fromEntries(x.filter(Boolean).map(s=>[s.id,s])):(x||{});return{edits:d.edits||{},added:o(d.added),deleted:Array.isArray(d.deleted)?Object.fromEntries(d.deleted.map(i=>[i,true])):(d.deleted||{})}}
 const has=o=>Object.keys(o.edits).length+Object.keys(o.added).length+Object.keys(o.deleted).length>0;
-function getPool(){const p=norm(PD);return BASE.filter(b=>!p.deleted[b.id]).map(b=>({...b,...(p.edits[b.id]||{})})).concat(Object.values(p.added))}
-function apply(d){P=norm(d);if(ctx.t==='g'){const pool=getPool(),pm=new Set(pool.map(s=>s.id)),extra=Object.values(P.added).filter(s=>!pm.has(s.id));songs=pool.map(b=>({...b,...(P.edits[b.id]||{})})).concat(extra)}else{songs=BASE.filter(b=>!P.deleted[b.id]).map(b=>({...b,...(P.edits[b.id]||{})})).concat(Object.values(P.added))}}
+function getPool(){const p=norm(PD);return dedup(BASE.filter(b=>!p.deleted[b.id]).map(b=>({...b,...(p.edits[b.id]||{})})).concat(Object.values(p.added)))}
+function apply(d,sync){P=norm(d);let raw;if(ctx.t==='g'){const pool=getPool(),pm=new Set(pool.map(s=>s.id)),extra=Object.values(P.added).filter(s=>!pm.has(s.id));raw=pool.map(b=>({...b,...(P.edits[b.id]||{})})).concat(extra)}else{raw=BASE.filter(b=>!P.deleted[b.id]).map(b=>({...b,...(P.edits[b.id]||{})})).concat(Object.values(P.added))}songs=dedup(raw);if(sync&&songs.length<raw.length)save()}
 async function loadMe(){let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
 if(me){try{MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){MG={}}
 try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else{if(!has(PD)){const o=norm(await R('/canciones').catch(()=>null));if(has(o))PD=o}if(has(PD))await R('/profiles/'+me,'PUT',PD)}}catch(e){}
@@ -118,27 +146,27 @@ function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(no
 function vAuth(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Usuario<\/h1><div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username"><\/div><div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="current-password"><\/div><label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label><p class="hint" id="er" style="color:#ff6b5e"><\/p><div class="row"><button class="p" onclick="auth(false)">Entrar<\/button><button onclick="auth(true)">Crear usuario<\/button><\/div><p class="hint">Con tu usuario, tus cambios en «Acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>'}
 async function auth(reg){const u=v('au').trim().toLowerCase(),p=v('ap'),rem=$('rem')?$('rem').checked:true;if(!/^[a-z0-9_-]{3,20}$/.test(u))return err('Usuario: 3 a 20 caracteres (letras sin tildes, números, _ o -)');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const d=await R('/users/'+u);if(reg){if(d)return err('Ese usuario ya existe');const salt=rs();await R('/users/'+u,'PUT',{salt,hash:await hp(p,salt),created:Date.now()})}else if(!d||d.hash!==await hp(p,d.salt))return err('Usuario o contraseña incorrectos');
-me=u;localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');(rem?localStorage:sessionStorage).setItem('ac_user',u);await loadMe();view=after||'menu';after='';if(view==='join')loadPub();draw()}catch(e){err('No hay conexión con la base de datos')}}
+me=u;localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');(rem?localStorage:sessionStorage).setItem('ac_user',u);await loadMe();apply(PD,true);view=after||'menu';after='';if(view==='join')loadPub();draw()}catch(e){err('No hay conexión con la base de datos')}}
 function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');loadMe().then(toMenu)}
 function need(w){if(!me){after=w;view='auth';draw();return toast('Primero entra o crea un usuario')}view=w;if(w==='join')loadPub();draw()}
-function openMe(){stopPoll();ctx={t:'me'};G=null;apply(PD);view='list';q='';back='';pickMode=false;draw()}
-function toMenu(){stopPoll();ctx={t:'me'};G=null;apply(PD);view='menu';back='';pickMode=false;draw();if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
+function openMe(){stopPoll();ctx={t:'me'};G=null;apply(PD,true);view='list';q='';back='';pickMode=false;draw()}
+function toMenu(){stopPoll();ctx={t:'me'};G=null;apply(PD,false);view='menu';back='';pickMode=false;draw();if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
 function vNew(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Crear grupo<\/h1><div class="row"><input id="gn" placeholder="Nombre (ej. Alabanza iglesia)"><\/div><div class="row"><input id="gp" type="password" placeholder="Contraseña del grupo" autocomplete="new-password"><\/div><div class="row"><select id="gv"><option value="1">🌐 Público: aparece en la lista de grupos<\/option><option value="0">🔒 Privado: hay que saber el nombre exacto<\/option><\/select><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="createGroup()">Crear grupo<\/button><p class="hint">Quien tenga la contraseña podrá unirse. Tú serás el único que puede eliminar el grupo o expulsar miembros.<\/p>'}
 async function createGroup(){const n=v('gn').trim(),p=v('gp'),pub=v('gv')==='1';if(n.length<3||!gk(n))return err('El nombre necesita al menos 3 caracteres');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const nk=gk(n);if(await R('/groupNames/'+nk))return err('Ya existe un grupo con ese nombre');const gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),salt=rs();
 const gObj={meta:{name:n,owner:me,pub,salt,hash:await hp(p,salt),created:Date.now()},members:{[me]:true}};
 await R('/groups/'+gid,'PUT',gObj);
 await R('/groupNames/'+nk,'PUT',gid);if(pub)await R('/publicGroups/'+gid,'PUT',{name:n,owner:me});await R('/users/'+me+'/groups/'+gid,'PUT',n);MG[gid]=n;saveMG();
-G=gObj;Gs=JSON.stringify(gObj);ctx={t:'g',gid};apply(gObj);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){err('No hay conexión con la base de datos')}}
+G=gObj;Gs=JSON.stringify(gObj);ctx={t:'g',gid};apply(gObj,false);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){err('No hay conexión con la base de datos')}}
 const pubHTML=()=>PUB===null?'<p class="hint">Cargando…<\/p>':Object.entries(PUB).filter(([g])=>!MG[g]).map(([g,x])=>'<button class="item" data-n="'+ea(x.name)+'" onclick="$(\'jn\').value=this.dataset.n;$(\'jp\').focus()"><b>'+esc(x.name)+'<\/b><br><small>Creado por '+esc(x.owner)+'<\/small><\/button>').join('')||'<p class="hint">No hay grupos públicos todavía.<\/p>';
 function vJoin(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Unirse a grupo<\/h1><div class="row"><input id="jn" placeholder="Nombre del grupo"><\/div><div class="row"><input id="jp" type="password" placeholder="Contraseña" autocomplete="off"><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="joinGroup()">Unirse<\/button><h2>Grupos públicos<\/h2><div id="l">'+pubHTML()+'<\/div>'}
 async function loadPub(){PUB=null;try{PUB=await R('/publicGroups')||{}}catch(e){PUB={}}const l=$('l');if(view==='join'&&l)l.innerHTML=pubHTML()}
 async function joinGroup(){const n=v('jn').trim(),p=v('jp');if(!n)return err('Escribe el nombre del grupo');try{const gid=await R('/groupNames/'+gk(n));if(!gid)return err('No encuentro ningún grupo con ese nombre');const m=await R('/groups/'+gid+'/meta');if(!m||m.hash!==await hp(p,m.salt))return err('Contraseña incorrecta');
 await R('/groups/'+gid+'/members/'+me,'PUT',true);await R('/users/'+me+'/groups/'+gid,'PUT',m.name);MG[gid]=m.name;saveMG();openG(gid)}catch(e){err('No hay conexión con la base de datos')}}
-async function openG(gid){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];saveMG();notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){toast('No hay conexión con la base de datos')}}
+async function openG(gid){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];saveMG();notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d,true);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){toast('No hay conexión con la base de datos')}}
 function stopPoll(){clearInterval(poll);poll=null}
 function startPoll(){stopPoll();poll=setInterval(async()=>{if(ctx.t!=='g'||view==='edit'||document.hidden)return;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
-try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];saveMG();return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
+try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];saveMG();return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d,false);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
 function cf(b,fn){if(b.dataset.s){fn();return}b.dataset.s=1;const t=b.textContent;b.textContent='¿Seguro? Toca de nuevo';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent=t}},3000)}
 function vFolders(){const fs=Object.entries(G.folders||{}).sort((a,b)=>b[1].created-a[1].created);return'<div class="row"><input id="fn" placeholder="Nueva carpeta (ej. Domingo 7)"><button class="p" onclick="newFolder()">+ Crear<\/button><\/div><div id="l">'+(fs.map(([i,f])=>'<button class="item" onclick="openF(\''+i+'\')"><b>📁 '+esc(f.name)+'<\/b><br><small>'+(f.items||[]).length+' canciones · por '+esc(f.by)+'<\/small><\/button>').join('')||'<p class="hint">Aún no hay carpetas. Crea una para preparar las canciones de un culto o evento.<\/p>')+'<\/div>'}
 async function newFolder(){const n=v('fn').trim();if(!n)return toast('Escribe un nombre para la carpeta');const id='f'+Date.now().toString(36),f={name:n,by:me,created:Date.now(),note:'',items:[]};G.folders={...(G.folders||{}),[id]:f};try{await R('/groups/'+ctx.gid+'/folders/'+id,'PUT',f)}catch(e){toast('No se pudo guardar en la nube')}openF(id)}
@@ -159,14 +187,14 @@ function vMembers(){const m=G.meta,own=m.owner===me;return'<div id="l" style="di
 async function kick(u){if(G.meta.owner!==me)return;try{await R('/groups/'+ctx.gid+'/members/'+u,'DELETE');await R('/users/'+u+'/groups/'+ctx.gid,'DELETE');delete G.members[u];draw()}catch(e){toast('No se pudo expulsar')}}
 async function leaveGroup(){try{await R('/groups/'+ctx.gid+'/members/'+me,'DELETE');await R('/users/'+me+'/groups/'+ctx.gid,'DELETE');delete MG[ctx.gid];saveMG();toMenu()}catch(e){toast('No se pudo salir')}}
 async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta;try{for(const u of Object.keys(G.members||{}))await R('/users/'+u+'/groups/'+gid,'DELETE');await R('/groupNames/'+gk(m.name),'DELETE');await R('/publicGroups/'+gid,'DELETE');await R('/groups/'+gid,'DELETE');delete MG[gid];saveMG();notice='Grupo eliminado';toMenu()}catch(e){toast('No se pudo eliminar el grupo')}}
-async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);apply(PD);view='menu';draw();await loadMe();apply(PD);if(view==='menu')draw()}
+async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);apply(PD,false);view='menu';draw();await loadMe();apply(PD,true);if(view==='menu')draw()}
 
 function shift(){return st.t-st.capo}
 function renderText(text){const s=shift();return text.split('\n').map(l=>{const t=tokLine(l,s);return t!==null?'<span class=\"c\">'+esc(t)+'</span>':esc(l)}).join('\n')}
 function keyOf(k,s){const c=pc(k.trim());return c?show(c,s):k}
 function drawOld(){const a=document.getElementById('app');
 if(view==='list'){const nq=nz(q).trim().split(/\s+/).filter(Boolean),f=songs.filter(s=>!nq.length||(h=>nq.every(t=>h.includes(t)))(nz(s.title)+' '+lyr(s.text).n)).sort((a,b)=>a.title.localeCompare(b.title,'es')),cnt=nq.length?f.length+' de '+songs.length+' canciones':songs.length+(songs.length===1?' canci\u00f3n':' canciones');
-a.innerHTML=hdr()+'<input id="q" type="search" placeholder="Buscar por título o letra…" value="'+esc(q)+'"><div class="row"><button class="p" onclick="newSong()">+ Nueva canción</button><button onclick="document.getElementById(\'imp\').click()">📄 Importar archivo o foto</button><input id="imp" type="file" accept=".txt,.pdf,.docx,.odt,.ods,.odp,.xlsx,.xls,.csv,.rtf,.html,.htm,.md,.cho,.chordpro,text/*,image/*" multiple hidden onchange="imp(this)"></div><p class="hint" id="cnt">'+cnt+'</p><p class="hint" id="msg"></p><div id="l">'+(f.map(s=>'<button class="item" onclick="pk(\''+s.id+'\')"><b>'+esc(s.title)+'</b><br><small>Tono: '+esc(s.key||'—')+'</small>'+snip(s,nq)+'</button>').join('')||'<p class="hint">No hay resultados.</p>')+'</div>';
+a.innerHTML=hdr()+'<input id="q" type="search" placeholder="Buscar por título o letra…" value="'+esc(q)+'"><div class="row"><button class="p" onclick="newSong()">+ Nueva canción</button><button onclick="document.getElementById(\'imp\').click()">📄 Importar archivo o foto</button><input id="imp" type="file" accept=".txt,.pdf,.docx,.odt,.ods,.odp,.xlsx,.xls,.csv,.rtf,.html,.htm,.md,.cho,.chordpro,text/*,image/*" multiple hidden onchange="imp(this)"></div><p class="hint" id="cnt">'+cnt+'</p><p class="hint" id="msg"></p><div id="l">'+(f.map(s=>'<div class="srow"><button class="item" onclick="pk(\''+s.id+'\')"><b>'+esc(s.title)+'</b><br><small>Tono: '+esc(s.key||'—')+'</small>'+snip(s,nq)+'</button>'+(pickMode?'':'<button class="d delb" title="Eliminar canción" onclick="delFromList(this,\''+s.id+'\')">🗑</button>')+'</div>').join('')||'<p class="hint">No hay resultados.</p>')+'</div>';
 const i=document.getElementById('q');i.oninput=e=>{q=e.target.value;const p=i.selectionStart;draw();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
 else if(view==='song'){const s=cur,sh=shift();
 a.innerHTML='<div class="row"><button onclick="go(\'list\')">← Volver</button><button onclick="edit()">✏️ Editar</button><button class="d" onclick="delSong(this)">🗑 Eliminar</button></div><h1>'+esc(s.title)+'</h1><p class="hint">'+esc(ctxLabel())+'</p>'
@@ -176,17 +204,18 @@ a.innerHTML='<div class="row"><button onclick="go(\'list\')">← Volver</button>
 +'<div class="hint">Tono de la canción: <b>'+esc(keyOf(s.key||'',st.t))+'</b>'+(st.capo?' · Tocas las formas de <b>'+esc(keyOf(s.key||'',sh))+'</b> con cejilla en el traste '+st.capo:'')+'</div></div>'
 +'<pre style="font-size:'+st.fs+'px">'+renderText(s.text)+'</pre>'}
 else{const s=editing;
-a.innerHTML='<h1>'+(s.isNew?'Nueva canción':'Editar')+'</h1><div class="row"><input id="et" placeholder="Título" value="'+esc(s.title)+'"></div><div class="row"><input id="ek" placeholder="Tono original (ej. G, Am)" value="'+esc(s.key||'')+'"></div><textarea id="ex" spellcheck="false" placeholder="Acordes en una línea y la letra debajo">'+esc(s.text)+'</textarea><p class="hint">Escribe los acordes en una línea propia, encima de la letra, en el tono original (ej. G Em C D/F# o DO LAm SOL).</p><div class="row"><button class="p" onclick="commit()">Guardar</button><button onclick="'+(s.isNew?"go('list')":"go('song',cur.id)")+'">Cancelar</button>'+(s.isNew?'':'<button class="d" onclick="del()">Eliminar</button>')+'</div>'}}
+a.innerHTML='<h1>'+(s.isNew?'Nueva canción':'Editar')+'</h1><div class="row"><input id="et" placeholder="Título" value="'+esc(s.title)+'"></div><div class="row"><input id="ek" placeholder="Tono original (ej. G, Am)" value="'+esc(s.key||'')+'"></div><textarea id="ex" spellcheck="false" placeholder="INTRO\nC G Am F\nPrimera línea de letra\nF G C\nSegunda línea de letra">'+esc(s.text)+'</textarea><p class="hint">Estructura automática: sección (INTRO, CORO…), línea de acordes arriba y línea de letra debajo.</p><div class="row"><button class="p" onclick="commit()">Guardar</button><button onclick="reformatEdit()">✨ Formatear líneas</button><button onclick="'+(s.isNew?"go('list')":"go('song',cur.id)")+'">Cancelar</button>'+(s.isNew?'':'<button class="d" onclick="del()">Eliminar</button>')+'</div>'}}
 function ch(k,d){st[k]=k==='capo'?Math.min(11,Math.max(0,st.capo+d)):st.t+d;draw()}
 function fs(d){st.fs=Math.min(28,Math.max(10,st.fs+d*2));draw()}
-function newSong(){editing={isNew:true,title:'',key:'',text:''};view='edit';draw()}
-function edit(){editing={...cur};view='edit';draw()}
+function newSong(){editing={isNew:true,title:'',key:'',text:'INTRO\n\n\n'};view='edit';draw()}
+function edit(){editing={...cur,text:formatSongText(cur.text)};view='edit';draw()}
+function reformatEdit(){const ta=$('ex');if(ta)ta.value=formatSongText(ta.value)}
 function commit(){const t=document.getElementById('et').value.trim()||'Sin título',k=document.getElementById('ek').value.trim(),x=document.getElementById('ex').value;
-if(editing.isNew){const n={id:'u'+Date.now(),title:t,key:k||firstChord(x),text:x};songs.push(n);cur=n}else{Object.assign(cur,{title:t,key:k,text:x})}
+if(editing.isNew){if(isDup(songs,t,x))return toast('Esa canción ya existe en la lista');const n={id:'u'+Date.now(),title:t,key:k||firstChord(x),text:x};songs.push(n);cur=n}else{Object.assign(cur,{title:t,key:k||firstChord(x),text:x})}
 save();go('song',cur.id)}
 function del(){if(document.getElementById('dc'))return;const b=document.querySelector('.d');b.id='dc';b.textContent='¿Seguro? Toca de nuevo';b.onclick=()=>{songs=songs.filter(s=>s.id!==cur.id);save();go('list')}}
+function delFromList(b,id){if(b.dataset.s){songs=songs.filter(s=>s.id!==id);save();draw();toast('Canción eliminada');return}b.dataset.s=1;b.textContent='¿Seguro?';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent='🗑'}},3000)}
 const CD='https://cdnjs.cloudflare.com/ajax/libs/',LS={};
-const LC=new Map(),nz=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function lyr(t){let v=LC.get(t);if(!v){const r=t.split('\n').filter(l=>tokLine(l,0)===null).join(' ').replace(/\s+/g,' ');v={r,n:nz(r)};LC.set(t,v)}return v}
 function snip(s,nq){if(!nq.length||nq.every(t=>nz(s.title).includes(t)))return'';const v=lyr(s.text),i=v.n.indexOf(nq[0]);if(i<0||v.n.length!==v.r.length)return'';return'<small class="sn">\u2026'+esc(v.r.slice(Math.max(0,i-25),i+55))+'\u2026</small>'}
 function lib(u){return LS[u]||(LS[u]=new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>j(new Error('lib'));document.head.appendChild(s)}))}
@@ -213,9 +242,9 @@ function parseOcr(t,nm){t=t.replace(/^```\w*\n?|\n?```\s*$/g,'');const m=[...t.m
 async function imgSongs(f,nm){const sm=window.claude?await claude.use('sample'):null,lim=sm?await sm.limits().catch(()=>null):null;if(!lim||!lim.images)throw new Error('noai');const b=await toJpeg(f);
 const P="Esta imagen es una hoja de un cancionero con acordes. Transcr\u00edbela fielmente en texto plano: cada l\u00ednea de acordes va encima de su l\u00ednea de letra y cada acorde se alinea con espacios sobre la s\u00edlaba donde cambia (se mostrar\u00e1 en fuente monoespaciada). Respeta may\u00fasculas, tildes y secciones como INTRO o CORO. Si los acordes est\u00e1n en Do-Re-Mi, convi\u00e9rtelos a notaci\u00f3n americana (Do=C, Re=D, Mi=E, Fa=F, Sol=G, La=A, Si=B; Lam=Am, Sib=Bb, un guion tras el acorde significa menor: A- = Am). Responde solo con la transcripci\u00f3n, sin explicaciones ni bloques de c\u00f3digo. Empieza cada canci\u00f3n con una l\u00ednea '=== T\u00edtulo ===' (si una canci\u00f3n no tiene t\u00edtulo visible usa '"+nm+"').";
 const r=await sm(P,{images:[b],cache:false});return parseOcr(r.text,nm)}
-async function imp(i){const bad=[];let n=0;for(const f of i.files){try{const m=document.getElementById('msg');if(m)m.textContent='Leyendo '+f.name+'…';const nm=f.name.replace(/\.[^.]+$/,''),isImg=/^image\//.test(f.type)||/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|tiff?)$/i.test(f.name),list=isImg?await imgSongs(f,nm):splitSongs((await readDoc(f)).replace(/\r\n?/g,'\n').replace(/\t/g,'    '),nm);
-for(const s of list){if(!s.text.trim())continue;songs.push({id:'u'+Date.now()+Math.random().toString(36).slice(2,6),title:s.title,key:firstChord(s.text),text:s.text});n++}}catch(e){bad.push(f.name)}}
-i.value='';save();q='';draw();const m2=document.getElementById('msg');if(m2)m2.textContent='Se añadieron '+n+' canción(es).'+(bad.length?' No se pudo leer: '+bad.join(', ')+'.':'')}
+async function imp(i){const bad=[];let n=0,dup=0;for(const f of i.files){try{const m=document.getElementById('msg');if(m)m.textContent='Leyendo '+f.name+'…';const nm=f.name.replace(/\.[^.]+$/,''),isImg=/^image\//.test(f.type)||/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|tiff?)$/i.test(f.name),list=isImg?await imgSongs(f,nm):splitSongs((await readDoc(f)).replace(/\r\n?/g,'\n').replace(/\t/g,'    '),nm);
+for(const s of list){if(!s.text.trim())continue;if(isDup(songs,s.title,s.text)){dup++;continue}songs.push({id:'u'+Date.now()+Math.random().toString(36).slice(2,6),title:s.title,key:firstChord(s.text),text:s.text});n++}}catch(e){bad.push(f.name)}}
+i.value='';if(n)save();q='';draw();const m2=document.getElementById('msg');if(m2)m2.textContent='Se añadieron '+n+' canción(es).'+(dup?' Se omitieron '+dup+' duplicada(s).':'')+(bad.length?' No se pudo leer: '+bad.join(', ')+'.':'')}
 function delSong(b){if(b.dataset.s){songs=songs.filter(s=>s.id!==cur.id);save();go('list');return}b.dataset.s=1;b.textContent='¿Seguro? Toca de nuevo';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent='🗑 Eliminar'}},3000)}
 boot();
 if ('serviceWorker' in navigator) {
