@@ -132,46 +132,55 @@ const tKey=t=>nz(t).replace(/[^a-z0-9]+/g,' ').trim();
 const xKey=t=>nz(t).replace(/\s+/g,' ').trim();
 function isDup(list,title,text,skipId){const tk=tKey(title),xk=xKey(text);return list.some(s=>s.id!==skipId&&((tk&&tKey(s.title)===tk)||(xk.length>25&&xKey(s.text)===xk)))}
 function dedup(list){const seenT=new Set(),seenX=new Set(),out=[];for(const s of list){const tk=tKey(s.title),xk=xKey(s.text);if((tk&&seenT.has(tk))||(xk.length>25&&seenX.has(xk)))continue;if(tk)seenT.add(tk);if(xk.length>25)seenX.add(xk);out.push(s)}return out}
-let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='',authMode='login';
+let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,ALLD=null,ALLs='',P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='',authMode='login';
 try{if(me)MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){}
 const saveMG=()=>{if(me)try{localStorage.setItem('ac_groups_'+me,JSON.stringify(MG))}catch(e){}};
+const NAV_K='ac_nav_v1';
+function saveNav(){try{const v=view==='edit'?(cur?'song':'list'):view;sessionStorage.setItem(NAV_K,JSON.stringify({ctx,view:v,curId:cur?cur.id:null,fid,back,st,q,authMode,after}))}catch(e){}}
+function loadNav(){try{return JSON.parse(sessionStorage.getItem(NAV_K)||'null')}catch(e){return null}}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
 function err(t){const e=$('er');if(e)e.textContent=t}
 function norm(d){d=d||{};const o=x=>Array.isArray(x)?Object.fromEntries(x.filter(Boolean).map(s=>[s.id,s])):(x||{});return{edits:d.edits||{},added:o(d.added),deleted:Array.isArray(d.deleted)?Object.fromEntries(d.deleted.map(i=>[i,true])):(d.deleted||{})}}
 const has=o=>Object.keys(o.edits).length+Object.keys(o.added).length+Object.keys(o.deleted).length>0;
-function getPool(){const p=norm(PD);return dedup(BASE.filter(b=>!p.deleted[b.id]).map(b=>({...b,...(p.edits[b.id]||{})})).concat(Object.values(p.added)))}
+function buildList(d){const p=norm(d);return dedup(BASE.filter(b=>!p.deleted[b.id]).map(b=>({...b,...(p.edits[b.id]||{})})).concat(Object.values(p.added)))}
+function getPool(){return buildList(PD)}
 function apply(d,sync){P=norm(d);let raw;if(ctx.t==='g'){const pool=getPool(),pm=new Set(pool.map(s=>s.id)),extra=Object.values(P.added).filter(s=>!pm.has(s.id));raw=pool.map(b=>({...b,...(P.edits[b.id]||{})})).concat(extra)}else{raw=BASE.filter(b=>!P.deleted[b.id]).map(b=>({...b,...(P.edits[b.id]||{})})).concat(Object.values(P.added))}songs=dedup(raw);if(sync&&songs.length<raw.length)save()}
 async function loadMe(){let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
+let aloc={};try{aloc=JSON.parse(localStorage.getItem('songs_all_v1')||'{}')}catch(e){}ALLD=norm(aloc);
+try{const pubC=await R('/canciones');if(pubC!==null){ALLD=norm(pubC);ALLs=JSON.stringify(ALLD);localStorage.setItem('songs_all_v1',ALLs)}}catch(e){}
 if(me){try{MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){MG={}}
-try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else{if(!has(PD)){const o=norm(await R('/canciones').catch(()=>null));if(has(o))PD=o}if(has(PD))await R('/profiles/'+me,'PUT',PD)}}catch(e){}
+try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else if(has(PD))await R('/profiles/'+me,'PUT',PD)}catch(e){}
 try{const g=await R('/users/'+me+'/groups');if(g!==null){MG=g||{};saveMG()}}catch(e){}}else MG={}}
-function save(){const grp=ctx.t==='g',ref=grp?getPool():BASE,bm=Object.fromEntries(ref.map(b=>[b.id,b])),N={edits:{},added:{},deleted:{}};
+function save(){const grp=ctx.t==='g',pub=ctx.t==='all',ref=grp?getPool():BASE,bm=Object.fromEntries(ref.map(b=>[b.id,b])),N={edits:{},added:{},deleted:{}};
 songs.forEach(s=>{const b=bm[s.id],o={title:s.title,key:s.key||'',text:s.text};if(!b)N.added[s.id]={id:s.id,...o};else if(b.title!==o.title||(b.key||'')!==o.key||b.text!==o.text)N.edits[s.id]=o});
 ref.forEach(b=>{if(!songs.some(s=>s.id===b.id))N.deleted[b.id]=true});
-const base=grp?'/groups/'+ctx.gid:'/profiles/'+me;
-if(!grp)localStorage.setItem('songs_v2',JSON.stringify(N));
-if(grp||me)for(const k of['edits','added','deleted']){const o=P[k],n=N[k],c={};for(const i in n)if(JSON.stringify(n[i])!==JSON.stringify(o[i]))c[i]=n[i];for(const i in o)if(!(i in n))c[i]=null;if(Object.keys(c).length)R(base+'/'+k,'PATCH',c).catch(()=>toast('No se pudo guardar en la nube'))}
-P=N;if(!grp)PD=N;else if(G)Object.assign(G,N)}
-function ctxLabel(){return ctx.t==='me'?'Tus canciones: solo las ves tú'+(me?'':' (sin usuario, solo en este dispositivo)'):'Grupo «'+G.meta.name+'»: los cambios los ven todos los miembros'}
+const base=grp?'/groups/'+ctx.gid:(pub?'/canciones':'/profiles/'+me);
+if(pub){ALLD=N;ALLs=JSON.stringify(N);try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}}
+else if(!grp)localStorage.setItem('songs_v2',JSON.stringify(N));
+if(grp||pub||me)for(const k of['edits','added','deleted']){const o=P[k],n=N[k],c={};for(const i in n)if(JSON.stringify(n[i])!==JSON.stringify(o[i]))c[i]=n[i];for(const i in o)if(!(i in n))c[i]=null;if(Object.keys(c).length)R(base+'/'+k,'PATCH',c).catch(()=>toast('No se pudo guardar en la nube'))}
+P=N;if(!grp&&!pub)PD=N;else if(grp&&G)Object.assign(G,N)}
+function ctxLabel(){if(ctx.t==='all')return'Acordes públicos de todos: cualquier persona puede verlos y editarlos';if(ctx.t==='me')return'Mis acordes: solo los ves tú'+(me?'':' (sin usuario, solo en este dispositivo)');return'Grupo «'+G.meta.name+'»: los cambios los ven todos los miembros'}
 function hdr(t){t=t||'s';if(pickMode)return'<div class="row"><button onclick="endPick()">← Cancelar<\/button><\/div><h1>Elige una canción<\/h1>';
-if(ctx.t==='me')return'<div class="row"><button onclick="toMenu()">← Menú<\/button><\/div><h1>🎵 Acordes<\/h1><p class="hint">'+esc(ctxLabel())+'<\/p>';
+if(ctx.t==='all')return'<div class="row"><button onclick="toMenu()">← Menú<\/button><\/div><h1>🌐 Acordes públicos<\/h1><p class="hint">'+esc(ctxLabel())+'<\/p>';
+if(ctx.t==='me')return'<div class="row"><button onclick="toMenu()">← Menú<\/button><\/div><h1>🔒 Mis acordes<\/h1><p class="hint">'+esc(ctxLabel())+'<\/p>';
 return'<div class="row"><button onclick="toMenu()">← Menú<\/button><\/div><h1>'+esc(G.meta.name)+' <small>'+(G.meta.pub?'🌐':'🔒')+'<\/small><\/h1><div class="tabs">'+[['f','📁 Carpetas','folders'],['s','🎵 Canciones','list'],['m','👥 Miembros','members']].map(x=>'<button class="'+(x[0]===t?'on':'')+'" onclick="tab(\''+x[2]+'\')">'+x[1]+'<\/button>').join('')+'<\/div>'}
 function tab(w){view=w;back='';pickMode=false;q='';draw()}
 function go(w,id){closeCtx();if(w==='list'&&back){w=back;back=''}view=w;if(w==='song'&&id!=null){cur=songs.find(x=>x.id===id)||cur;st.t=0;st.capo=0}draw();scrollTo(0,0)}
 function pk(id){if(lpLock){lpLock=false;return}if(pickMode)addItem(id);else go('song',id)}
 function openAuth(mode){authMode=mode;view='auth';draw();setTimeout(()=>{const u=$('au');if(u)u.focus()},30)}
-function draw(){closeCtx();if(view==='list'||view==='song'||view==='edit')return drawOld();let h='';
+function draw(){closeCtx();saveNav();if(view==='list'||view==='song'||view==='edit')return drawOld();let h='';
 if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
 $('app').innerHTML=h}
-function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1>🎸 Cancionero<\/h1><div class="row ub">'+(me?'<span>👤 <b>'+esc(me)+'<\/b><\/span><button onclick="logout()">Salir<\/button>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div><button class="item big" onclick="openMe()"><b>🎵 Acordes<\/b><br><small>Todas las canciones ('+getPool().length+'). Tus cambios son privados.<\/small><\/button><button class="item big" onclick="need(\'newgroup\')"><b>➕ Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button><button class="item big" onclick="need(\'join\')"><b>🔑 Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>👥 '+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')}
-function vAuth(){const reg=authMode==='reg';return'<div class="row"><button type="button" onclick="after=\'\';view=\'menu\';draw()">← Volver<\/button><\/div><h1>'+(reg?'Crear usuario':'Iniciar sesión')+'<\/h1><form onsubmit="event.preventDefault();auth('+reg+')"><div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username" required><\/div><div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="'+(reg?'new-password':'current-password')+'" required><\/div><label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label><p class="hint" id="er" style="color:#ff6b5e"><\/p><div class="row"><button type="submit" class="p">'+(reg?'Crear usuario':'Entrar')+'<\/button><button type="button" onclick="openAuth(\''+(reg?'login':'reg')+'\')">'+(reg?'Ya tengo usuario · Entrar':'No tengo usuario · Crear usuario')+'<\/button><\/div><\/form><p class="hint">Con tu usuario, tus cambios en «Acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>'}
+function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1>🎸 Cancionero<\/h1><div class="row ub">'+(me?'<span>👤 <b>'+esc(me)+'<\/b><\/span><button onclick="logout()">Salir<\/button>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div><button class="item big" onclick="openAll()"><b>🌐 Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button><button class="item big" onclick="openMe()"><b>🔒 Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button><button class="item big" onclick="need(\'newgroup\')"><b>➕ Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button><button class="item big" onclick="need(\'join\')"><b>🔑 Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>👥 '+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')}
+function vAuth(){const reg=authMode==='reg';return'<div class="row"><button type="button" onclick="after=\'\';view=\'menu\';draw()">← Volver<\/button><\/div><h1>'+(reg?'Crear usuario':'Iniciar sesión')+'<\/h1><form onsubmit="event.preventDefault();auth('+reg+')"><div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username" required><\/div><div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="'+(reg?'new-password':'current-password')+'" required><\/div><label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label><p class="hint" id="er" style="color:#ff6b5e"><\/p><div class="row"><button type="submit" class="p">'+(reg?'Crear usuario':'Entrar')+'<\/button><button type="button" onclick="openAuth(\''+(reg?'login':'reg')+'\')">'+(reg?'Ya tengo usuario · Entrar':'No tengo usuario · Crear usuario')+'<\/button><\/div><\/form><p class="hint">Con tu usuario, tus cambios en «Mis acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>'}
 async function auth(reg){const u=v('au').trim().toLowerCase(),p=v('ap'),rem=$('rem')?$('rem').checked:true;if(!/^[a-z0-9_-]{3,20}$/.test(u))return err('Usuario: 3 a 20 caracteres (letras sin tildes, números, _ o -)');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const d=await R('/users/'+u);if(reg){if(d)return err('Ese usuario ya existe');const salt=rs();await R('/users/'+u,'PUT',{salt,hash:await hp(p,salt),created:Date.now()})}else if(!d||d.hash!==await hp(p,d.salt))return err('Usuario o contraseña incorrectos');
 me=u;localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');(rem?localStorage:sessionStorage).setItem('ac_user',u);await loadMe();apply(PD,true);view=after||'menu';after='';if(view==='join')loadPub();draw()}catch(e){err('No hay conexión con la base de datos')}}
-function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');loadMe().then(toMenu)}
+function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');sessionStorage.removeItem(NAV_K);loadMe().then(toMenu)}
 function need(w){if(!me){after=w;openAuth('login');return toast('Primero inicia sesión o crea un usuario')}view=w;if(w==='join')loadPub();draw()}
-function openMe(){stopPoll();ctx={t:'me'};G=null;apply(PD,true);view='list';q='';back='';pickMode=false;draw()}
-function toMenu(){stopPoll();ctx={t:'me'};G=null;apply(PD,false);view='menu';back='';pickMode=false;draw();if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
+function openAll(keep){stopPoll();ctx={t:'all'};G=null;apply(ALLD,true);if(!keep){view='list';q='';back='';pickMode=false}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw();startPubPoll()}
+function openMe(keep){stopPoll();ctx={t:'me'};G=null;apply(PD,true);if(!keep){view='list';q='';back='';pickMode=false}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw()}
+function toMenu(){stopPoll();ctx={t:'me'};G=null;cur=null;fid=null;apply(PD,false);view='menu';back='';pickMode=false;draw();R('/canciones').then(c=>{if(c!==null){ALLD=norm(c);ALLs=JSON.stringify(ALLD);try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}if(view==='menu')draw()}}).catch(()=>{});if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
 function vNew(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Crear grupo<\/h1><div class="row"><input id="gn" placeholder="Nombre (ej. Alabanza iglesia)"><\/div><div class="row"><input id="gp" type="password" placeholder="Contraseña del grupo" autocomplete="new-password"><\/div><div class="row"><select id="gv"><option value="1">🌐 Público: aparece en la lista de grupos<\/option><option value="0">🔒 Privado: hay que saber el nombre exacto<\/option><\/select><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="createGroup()">Crear grupo<\/button><p class="hint">Quien tenga la contraseña podrá unirse. Tú serás el único que puede eliminar el grupo o expulsar miembros.<\/p>'}
 async function createGroup(){const n=v('gn').trim(),p=v('gp'),pub=v('gv')==='1';if(n.length<3||!gk(n))return err('El nombre necesita al menos 3 caracteres');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const nk=gk(n);if(await R('/groupNames/'+nk))return err('Ya existe un grupo con ese nombre');const gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),salt=rs();
@@ -184,8 +193,10 @@ function vJoin(){return'<div class="row"><button onclick="view=\'menu\';draw()">
 async function loadPub(){PUB=null;try{PUB=await R('/publicGroups')||{}}catch(e){PUB={}}const l=$('l');if(view==='join'&&l)l.innerHTML=pubHTML()}
 async function joinGroup(){const n=v('jn').trim(),p=v('jp');if(!n)return err('Escribe el nombre del grupo');try{const gid=await R('/groupNames/'+gk(n));if(!gid)return err('No encuentro ningún grupo con ese nombre');const m=await R('/groups/'+gid+'/meta');if(!m||m.hash!==await hp(p,m.salt))return err('Contraseña incorrecta');
 await R('/groups/'+gid+'/members/'+me,'PUT',true);await R('/users/'+me+'/groups/'+gid,'PUT',m.name);MG[gid]=m.name;saveMG();openG(gid)}catch(e){err('No hay conexión con la base de datos')}}
-async function openG(gid){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];saveMG();notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d,true);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){toast('No hay conexión con la base de datos')}}
+async function openG(gid,keep){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];saveMG();notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d,true);if(!keep){view='folders';back='';pickMode=false;q='';scrollTo(0,0)}else{if(keep.fid&&(d.folders||{})[keep.fid])fid=keep.fid;else if(view==='folder')view='folders';if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view=back||'list'}}draw();startPoll()}catch(e){toast('No hay conexión con la base de datos');if(keep)toMenu()}}
 function stopPoll(){clearInterval(poll);poll=null}
+function startPubPoll(){stopPoll();poll=setInterval(async()=>{if(ctx.t!=='all'||view==='edit'||document.hidden)return;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+try{const d=await R('/canciones');if(d===null)return;const n=norm(d),s=JSON.stringify(n);if(s!==ALLs){ALLs=s;ALLD=n;try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}apply(n,false);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
 function startPoll(){stopPoll();poll=setInterval(async()=>{if(ctx.t!=='g'||view==='edit'||document.hidden)return;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
 try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];saveMG();return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d,false);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
 function cf(b,fn){if(b.dataset.s){fn();return}b.dataset.s=1;const t=b.textContent;b.textContent='¿Seguro? Toca de nuevo';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent=t}},3000)}
@@ -208,7 +219,43 @@ function vMembers(){const m=G.meta,own=m.owner===me;return'<div id="l" style="di
 async function kick(u){if(G.meta.owner!==me)return;try{await R('/groups/'+ctx.gid+'/members/'+u,'DELETE');await R('/users/'+u+'/groups/'+ctx.gid,'DELETE');delete G.members[u];draw()}catch(e){toast('No se pudo expulsar')}}
 async function leaveGroup(){try{await R('/groups/'+ctx.gid+'/members/'+me,'DELETE');await R('/users/'+me+'/groups/'+ctx.gid,'DELETE');delete MG[ctx.gid];saveMG();toMenu()}catch(e){toast('No se pudo salir')}}
 async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta;try{for(const u of Object.keys(G.members||{}))await R('/users/'+u+'/groups/'+gid,'DELETE');await R('/groupNames/'+gk(m.name),'DELETE');await R('/publicGroups/'+gid,'DELETE');await R('/groups/'+gid,'DELETE');delete MG[gid];saveMG();notice='Grupo eliminado';toMenu()}catch(e){toast('No se pudo eliminar el grupo')}}
-async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);apply(PD,false);view='menu';draw();await loadMe();apply(PD,true);if(view==='menu')draw()}
+async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});
+let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
+let aloc={};try{aloc=JSON.parse(localStorage.getItem('songs_all_v1')||'{}')}catch(e){}ALLD=norm(aloc);
+const nav=loadNav();
+if(nav&&nav.ctx&&nav.ctx.t==='g'&&nav.ctx.gid&&me){
+  ctx={t:'me'};apply(PD,false);
+  if(nav.st)Object.assign(st,nav.st);
+  q=nav.q||'';back=nav.back||'';fid=nav.fid||null;
+  view=nav.view||'folders';
+  await loadMe();
+  await openG(nav.ctx.gid,{fid:nav.fid,curId:nav.curId});
+  return;
+}
+if(nav&&nav.ctx&&nav.ctx.t==='all'){
+  ctx={t:'all'};apply(ALLD,false);
+  if(nav.st)Object.assign(st,nav.st);
+  q=nav.q||'';back=nav.back||'';
+  view=nav.view||'list';
+  if(view==='song'&&nav.curId){cur=songs.find(x=>x.id===nav.curId)||null;if(!cur)view='list'}
+  draw();
+  await loadMe();
+  openAll({curId:nav.curId});
+  return;
+}
+ctx={t:'me'};apply(PD,false);
+if(nav&&nav.ctx&&nav.ctx.t==='me'){
+  if(nav.st)Object.assign(st,nav.st);
+  q=nav.q||'';back=nav.back||'';authMode=nav.authMode||'login';after=nav.after||'';
+  view=nav.view||'menu';
+  if(view==='song'&&nav.curId){cur=songs.find(x=>x.id===nav.curId)||null;if(!cur)view='list'}
+  if(view==='join')loadPub();
+}else{view='menu'}
+draw();
+await loadMe();
+apply(PD,true);
+if(view==='song'&&nav&&nav.curId){cur=songs.find(x=>x.id===nav.curId)||cur;if(!cur)view='list'}
+if(view!=='auth'&&view!=='newgroup'&&view!=='join')draw()}
 
 let lpTimer=null,lpLock=false,ctxId=null,renId=null;
 function bindSongMenus(){const l=$('l');if(!l||pickMode)return;
