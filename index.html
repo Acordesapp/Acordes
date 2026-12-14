@@ -5,7 +5,6 @@
 <title>Cancionero</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#0a0a0a">
-<meta name="theme-color" content="#0a0a0a">
 <meta name="claude:search" content="Cancionero de acordes para una iglesia. Permite buscar canciones, subir o bajar el tono, usar cejilla para guitarra y editar los acordes, que se guardan en el dispositivo. Parecido a una app de cifrados o tablaturas.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -18,6 +17,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-appl
 main{max-width:640px;margin:0 auto;padding:14px}
 h1{font-size:22px;margin:4px 0 12px}
 input,textarea,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+input[type="checkbox"]{width:auto;accent-color:var(--ac);transform:scale(1.15);cursor:pointer}
 textarea{font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:50vh;white-space:pre;overflow:auto}
 button{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
 button.p{background:var(--ac);color:#111;font-weight:700;border-color:var(--ac)}
@@ -48,7 +48,7 @@ button{min-height:44px}
 @media(min-width:700px){main{max-width:920px;padding:24px}h1{font-size:30px}#l{grid-template-columns:1fr 1fr}.ctl{display:flex;flex-wrap:wrap;gap:6px 24px;padding:12px 16px}.ctl .row{flex:1 1 240px}.ctl .hint{flex-basis:100%}textarea{min-height:58vh}}
 @media(min-width:1100px){main{max-width:1200px;padding:32px 40px}#l{grid-template-columns:repeat(3,1fr)}pre{padding:24px 28px}textarea{min-height:64vh}button:hover{border-color:var(--ac)}}
 h2{font-size:16px;color:var(--ac);margin:18px 0 6px}
-.row input{flex:1;min-width:0}
+.row input:not([type="checkbox"]){flex:1;min-width:0}
 .tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:10px 4px}.tabs .on{background:var(--ac);color:#111;border-color:var(--ac);font-weight:700}
 button.big{padding:18px;font-size:17px}
 .fi{margin:8px 0}.fi>input{margin-bottom:6px}.fn{font-style:italic;color:var(--ac);margin:4px 0}
@@ -84,20 +84,24 @@ const $=id=>document.getElementById(id),v=id=>$(id).value,ea=s=>esc(s).replace(/
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),rs=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
 async function hp(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:100000,hash:'SHA-256'},k,256))}
 const gk=n=>nz(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-let me=localStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='';
+let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='';
+try{if(me)MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){}
+const saveMG=()=>{if(me)try{localStorage.setItem('ac_groups_'+me,JSON.stringify(MG))}catch(e){}};
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
 function err(t){const e=$('er');if(e)e.textContent=t}
 function norm(d){d=d||{};const o=x=>Array.isArray(x)?Object.fromEntries(x.filter(Boolean).map(s=>[s.id,s])):(x||{});return{edits:d.edits||{},added:o(d.added),deleted:Array.isArray(d.deleted)?Object.fromEntries(d.deleted.map(i=>[i,true])):(d.deleted||{})}}
 const has=o=>Object.keys(o.edits).length+Object.keys(o.added).length+Object.keys(o.deleted).length>0;
-function apply(d){P=norm(d);songs=BASE.filter(b=>!P.deleted[b.id]).map(b=>({...b,...(P.edits[b.id]||{})})).concat(Object.values(P.added))}
-async function loadMe(){let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);MG={};
-if(me){try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else{if(!has(PD)){const o=norm(await R('/canciones').catch(()=>null));if(has(o))PD=o}if(has(PD))await R('/profiles/'+me,'PUT',PD)}}catch(e){}
-try{MG=await R('/users/'+me+'/groups')||{}}catch(e){}}}
-function save(){const bm=Object.fromEntries(BASE.map(b=>[b.id,b])),N={edits:{},added:{},deleted:{}};
+function getPool(){const p=norm(PD);return BASE.filter(b=>!p.deleted[b.id]).map(b=>({...b,...(p.edits[b.id]||{})})).concat(Object.values(p.added))}
+function apply(d){P=norm(d);if(ctx.t==='g'){const pool=getPool(),pm=new Set(pool.map(s=>s.id)),extra=Object.values(P.added).filter(s=>!pm.has(s.id));songs=pool.map(b=>({...b,...(P.edits[b.id]||{})})).concat(extra)}else{songs=BASE.filter(b=>!P.deleted[b.id]).map(b=>({...b,...(P.edits[b.id]||{})})).concat(Object.values(P.added))}}
+async function loadMe(){let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
+if(me){try{MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){MG={}}
+try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else{if(!has(PD)){const o=norm(await R('/canciones').catch(()=>null));if(has(o))PD=o}if(has(PD))await R('/profiles/'+me,'PUT',PD)}}catch(e){}
+try{const g=await R('/users/'+me+'/groups');if(g!==null){MG=g||{};saveMG()}}catch(e){}}else MG={}}
+function save(){const grp=ctx.t==='g',ref=grp?getPool():BASE,bm=Object.fromEntries(ref.map(b=>[b.id,b])),N={edits:{},added:{},deleted:{}};
 songs.forEach(s=>{const b=bm[s.id],o={title:s.title,key:s.key||'',text:s.text};if(!b)N.added[s.id]={id:s.id,...o};else if(b.title!==o.title||(b.key||'')!==o.key||b.text!==o.text)N.edits[s.id]=o});
-BASE.forEach(b=>{if(!songs.some(s=>s.id===b.id))N.deleted[b.id]=true});
-const grp=ctx.t==='g',base=grp?'/groups/'+ctx.gid:'/profiles/'+me;
-if(!grp&&!me)localStorage.setItem('songs_v2',JSON.stringify(N));
+ref.forEach(b=>{if(!songs.some(s=>s.id===b.id))N.deleted[b.id]=true});
+const base=grp?'/groups/'+ctx.gid:'/profiles/'+me;
+if(!grp)localStorage.setItem('songs_v2',JSON.stringify(N));
 if(grp||me)for(const k of['edits','added','deleted']){const o=P[k],n=N[k],c={};for(const i in n)if(JSON.stringify(n[i])!==JSON.stringify(o[i]))c[i]=n[i];for(const i in o)if(!(i in n))c[i]=null;if(Object.keys(c).length)R(base+'/'+k,'PATCH',c).catch(()=>toast('No se pudo guardar en la nube'))}
 P=N;if(!grp)PD=N;else if(G)Object.assign(G,N)}
 function ctxLabel(){return ctx.t==='me'?'Tus canciones: solo las ves tú'+(me?'':' (sin usuario, solo en este dispositivo)'):'Grupo «'+G.meta.name+'»: los cambios los ven todos los miembros'}
@@ -110,29 +114,31 @@ function pk(id){if(pickMode)addItem(id);else go('song',id)}
 function draw(){if(view==='list'||view==='song'||view==='edit')return drawOld();let h='';
 if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
 $('app').innerHTML=h}
-function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1>🎸 Cancionero<\/h1><div class="row ub">'+(me?'<span>👤 <b>'+esc(me)+'<\/b><\/span><button onclick="logout()">Salir<\/button>':'<span class="hint">Sin sesión<\/span><button class="p" onclick="view=\'auth\';draw()">Entrar / Crear usuario<\/button>')+'<\/div><button class="item big" onclick="openMe()"><b>🎵 Acordes<\/b><br><small>Todas las canciones. Tus cambios son privados.<\/small><\/button><button class="item big" onclick="need(\'newgroup\')"><b>➕ Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button><button class="item big" onclick="need(\'join\')"><b>🔑 Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>👥 '+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')}
-function vAuth(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Usuario<\/h1><div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username"><\/div><div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="current-password"><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><div class="row"><button class="p" onclick="auth(false)">Entrar<\/button><button onclick="auth(true)">Crear usuario<\/button><\/div><p class="hint">Con tu usuario, tus cambios en «Acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>'}
-async function auth(reg){const u=v('au').trim().toLowerCase(),p=v('ap');if(!/^[a-z0-9_-]{3,20}$/.test(u))return err('Usuario: 3 a 20 caracteres (letras sin tildes, números, _ o -)');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
+function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1>🎸 Cancionero<\/h1><div class="row ub">'+(me?'<span>👤 <b>'+esc(me)+'<\/b><\/span><button onclick="logout()">Salir<\/button>':'<span class="hint">Sin sesión<\/span><button class="p" onclick="view=\'auth\';draw()">Entrar / Crear usuario<\/button>')+'<\/div><button class="item big" onclick="openMe()"><b>🎵 Acordes<\/b><br><small>Todas las canciones ('+getPool().length+'). Tus cambios son privados.<\/small><\/button><button class="item big" onclick="need(\'newgroup\')"><b>➕ Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button><button class="item big" onclick="need(\'join\')"><b>🔑 Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>👥 '+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')}
+function vAuth(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Usuario<\/h1><div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username"><\/div><div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="current-password"><\/div><label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label><p class="hint" id="er" style="color:#ff6b5e"><\/p><div class="row"><button class="p" onclick="auth(false)">Entrar<\/button><button onclick="auth(true)">Crear usuario<\/button><\/div><p class="hint">Con tu usuario, tus cambios en «Acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>'}
+async function auth(reg){const u=v('au').trim().toLowerCase(),p=v('ap'),rem=$('rem')?$('rem').checked:true;if(!/^[a-z0-9_-]{3,20}$/.test(u))return err('Usuario: 3 a 20 caracteres (letras sin tildes, números, _ o -)');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const d=await R('/users/'+u);if(reg){if(d)return err('Ese usuario ya existe');const salt=rs();await R('/users/'+u,'PUT',{salt,hash:await hp(p,salt),created:Date.now()})}else if(!d||d.hash!==await hp(p,d.salt))return err('Usuario o contraseña incorrectos');
-me=u;localStorage.setItem('ac_user',u);await loadMe();view=after||'menu';after='';if(view==='join')loadPub();draw()}catch(e){err('No hay conexión con la base de datos')}}
-function logout(){me='';localStorage.removeItem('ac_user');loadMe().then(toMenu)}
+me=u;localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');(rem?localStorage:sessionStorage).setItem('ac_user',u);await loadMe();view=after||'menu';after='';if(view==='join')loadPub();draw()}catch(e){err('No hay conexión con la base de datos')}}
+function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');loadMe().then(toMenu)}
 function need(w){if(!me){after=w;view='auth';draw();return toast('Primero entra o crea un usuario')}view=w;if(w==='join')loadPub();draw()}
 function openMe(){stopPoll();ctx={t:'me'};G=null;apply(PD);view='list';q='';back='';pickMode=false;draw()}
-function toMenu(){stopPoll();ctx={t:'me'};G=null;apply(PD);view='menu';back='';pickMode=false;draw()}
+function toMenu(){stopPoll();ctx={t:'me'};G=null;apply(PD);view='menu';back='';pickMode=false;draw();if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
 function vNew(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Crear grupo<\/h1><div class="row"><input id="gn" placeholder="Nombre (ej. Alabanza iglesia)"><\/div><div class="row"><input id="gp" type="password" placeholder="Contraseña del grupo" autocomplete="new-password"><\/div><div class="row"><select id="gv"><option value="1">🌐 Público: aparece en la lista de grupos<\/option><option value="0">🔒 Privado: hay que saber el nombre exacto<\/option><\/select><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="createGroup()">Crear grupo<\/button><p class="hint">Quien tenga la contraseña podrá unirse. Tú serás el único que puede eliminar el grupo o expulsar miembros.<\/p>'}
 async function createGroup(){const n=v('gn').trim(),p=v('gp'),pub=v('gv')==='1';if(n.length<3||!gk(n))return err('El nombre necesita al menos 3 caracteres');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const nk=gk(n);if(await R('/groupNames/'+nk))return err('Ya existe un grupo con ese nombre');const gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),salt=rs();
-await R('/groups/'+gid,'PUT',{meta:{name:n,owner:me,pub,salt,hash:await hp(p,salt),created:Date.now()},members:{[me]:true}});
-await R('/groupNames/'+nk,'PUT',gid);if(pub)await R('/publicGroups/'+gid,'PUT',{name:n,owner:me});await R('/users/'+me+'/groups/'+gid,'PUT',n);MG[gid]=n;openG(gid)}catch(e){err('No hay conexión con la base de datos')}}
+const gObj={meta:{name:n,owner:me,pub,salt,hash:await hp(p,salt),created:Date.now()},members:{[me]:true}};
+await R('/groups/'+gid,'PUT',gObj);
+await R('/groupNames/'+nk,'PUT',gid);if(pub)await R('/publicGroups/'+gid,'PUT',{name:n,owner:me});await R('/users/'+me+'/groups/'+gid,'PUT',n);MG[gid]=n;saveMG();
+G=gObj;Gs=JSON.stringify(gObj);ctx={t:'g',gid};apply(gObj);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){err('No hay conexión con la base de datos')}}
 const pubHTML=()=>PUB===null?'<p class="hint">Cargando…<\/p>':Object.entries(PUB).filter(([g])=>!MG[g]).map(([g,x])=>'<button class="item" data-n="'+ea(x.name)+'" onclick="$(\'jn\').value=this.dataset.n;$(\'jp\').focus()"><b>'+esc(x.name)+'<\/b><br><small>Creado por '+esc(x.owner)+'<\/small><\/button>').join('')||'<p class="hint">No hay grupos públicos todavía.<\/p>';
 function vJoin(){return'<div class="row"><button onclick="view=\'menu\';draw()">← Volver<\/button><\/div><h1>Unirse a grupo<\/h1><div class="row"><input id="jn" placeholder="Nombre del grupo"><\/div><div class="row"><input id="jp" type="password" placeholder="Contraseña" autocomplete="off"><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="joinGroup()">Unirse<\/button><h2>Grupos públicos<\/h2><div id="l">'+pubHTML()+'<\/div>'}
 async function loadPub(){PUB=null;try{PUB=await R('/publicGroups')||{}}catch(e){PUB={}}const l=$('l');if(view==='join'&&l)l.innerHTML=pubHTML()}
 async function joinGroup(){const n=v('jn').trim(),p=v('jp');if(!n)return err('Escribe el nombre del grupo');try{const gid=await R('/groupNames/'+gk(n));if(!gid)return err('No encuentro ningún grupo con ese nombre');const m=await R('/groups/'+gid+'/meta');if(!m||m.hash!==await hp(p,m.salt))return err('Contraseña incorrecta');
-await R('/groups/'+gid+'/members/'+me,'PUT',true);await R('/users/'+me+'/groups/'+gid,'PUT',m.name);MG[gid]=m.name;openG(gid)}catch(e){err('No hay conexión con la base de datos')}}
-async function openG(gid){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){toast('No hay conexión con la base de datos')}}
+await R('/groups/'+gid+'/members/'+me,'PUT',true);await R('/users/'+me+'/groups/'+gid,'PUT',m.name);MG[gid]=m.name;saveMG();openG(gid)}catch(e){err('No hay conexión con la base de datos')}}
+async function openG(gid){try{const d=await R('/groups/'+gid);if(!d||!d.members||!d.members[me]){delete MG[gid];saveMG();notice='No tienes acceso a ese grupo';return toMenu()}G=d;Gs=JSON.stringify(d);ctx={t:'g',gid};apply(d);view='folders';back='';pickMode=false;q='';draw();scrollTo(0,0);startPoll()}catch(e){toast('No hay conexión con la base de datos')}}
 function stopPoll(){clearInterval(poll);poll=null}
 function startPoll(){stopPoll();poll=setInterval(async()=>{if(ctx.t!=='g'||view==='edit'||document.hidden)return;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
-try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
+try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];saveMG();return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
 function cf(b,fn){if(b.dataset.s){fn();return}b.dataset.s=1;const t=b.textContent;b.textContent='¿Seguro? Toca de nuevo';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent=t}},3000)}
 function vFolders(){const fs=Object.entries(G.folders||{}).sort((a,b)=>b[1].created-a[1].created);return'<div class="row"><input id="fn" placeholder="Nueva carpeta (ej. Domingo 7)"><button class="p" onclick="newFolder()">+ Crear<\/button><\/div><div id="l">'+(fs.map(([i,f])=>'<button class="item" onclick="openF(\''+i+'\')"><b>📁 '+esc(f.name)+'<\/b><br><small>'+(f.items||[]).length+' canciones · por '+esc(f.by)+'<\/small><\/button>').join('')||'<p class="hint">Aún no hay carpetas. Crea una para preparar las canciones de un culto o evento.<\/p>')+'<\/div>'}
 async function newFolder(){const n=v('fn').trim();if(!n)return toast('Escribe un nombre para la carpeta');const id='f'+Date.now().toString(36),f={name:n,by:me,created:Date.now(),note:'',items:[]};G.folders={...(G.folders||{}),[id]:f};try{await R('/groups/'+ctx.gid+'/folders/'+id,'PUT',f)}catch(e){toast('No se pudo guardar en la nube')}openF(id)}
@@ -151,9 +157,9 @@ function addItem(id){const f=G.folders[fid];f.items=f.items||[];f.items.push({id
 async function delFolder(){await R('/groups/'+ctx.gid+'/folders/'+fid,'DELETE').catch(()=>{});delete G.folders[fid];view='folders';draw()}
 function vMembers(){const m=G.meta,own=m.owner===me;return'<div id="l" style="display:block">'+Object.keys(G.members||{}).map(u=>'<div class="row fi"><span style="flex:1">'+(u===m.owner?'👑 ':'👤 ')+esc(u)+(u===me?' (tú)':'')+'<\/span>'+(own&&u!==me?'<button class="d" onclick="cf(this,()=>kick(\''+u+'\'))">Expulsar<\/button>':'')+'<\/div>').join('')+'<\/div><div class="row">'+(own?'<button class="d" onclick="cf(this,delGroup)">🗑 Eliminar grupo<\/button>':'<button class="d" onclick="cf(this,leaveGroup)">Salir del grupo<\/button>')+'<\/div><p class="hint">Todos los miembros pueden cambiar canciones. Solo quien creó el grupo puede expulsar miembros o eliminarlo.<\/p>'}
 async function kick(u){if(G.meta.owner!==me)return;try{await R('/groups/'+ctx.gid+'/members/'+u,'DELETE');await R('/users/'+u+'/groups/'+ctx.gid,'DELETE');delete G.members[u];draw()}catch(e){toast('No se pudo expulsar')}}
-async function leaveGroup(){try{await R('/groups/'+ctx.gid+'/members/'+me,'DELETE');await R('/users/'+me+'/groups/'+ctx.gid,'DELETE');delete MG[ctx.gid];toMenu()}catch(e){toast('No se pudo salir')}}
-async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta;try{for(const u of Object.keys(G.members||{}))await R('/users/'+u+'/groups/'+gid,'DELETE');await R('/groupNames/'+gk(m.name),'DELETE');await R('/publicGroups/'+gid,'DELETE');await R('/groups/'+gid,'DELETE');delete MG[gid];notice='Grupo eliminado';toMenu()}catch(e){toast('No se pudo eliminar el grupo')}}
-async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});view='menu';draw();await loadMe();apply(PD);if(view==='menu')draw()}
+async function leaveGroup(){try{await R('/groups/'+ctx.gid+'/members/'+me,'DELETE');await R('/users/'+me+'/groups/'+ctx.gid,'DELETE');delete MG[ctx.gid];saveMG();toMenu()}catch(e){toast('No se pudo salir')}}
+async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta;try{for(const u of Object.keys(G.members||{}))await R('/users/'+u+'/groups/'+gid,'DELETE');await R('/groupNames/'+gk(m.name),'DELETE');await R('/publicGroups/'+gid,'DELETE');await R('/groups/'+gid,'DELETE');delete MG[gid];saveMG();notice='Grupo eliminado';toMenu()}catch(e){toast('No se pudo eliminar el grupo')}}
+async function boot(){BASE.forEach(b=>{b.key=b.key||firstChord(b.text)});let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);apply(PD);view='menu';draw();await loadMe();apply(PD);if(view==='menu')draw()}
 
 function shift(){return st.t-st.capo}
 function renderText(text){const s=shift();return text.split('\n').map(l=>{const t=tokLine(l,s);return t!==null?'<span class=\"c\">'+esc(t)+'</span>':esc(l)}).join('\n')}
