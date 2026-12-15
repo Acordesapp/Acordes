@@ -23,6 +23,7 @@ button{padding:10px 14px;border:1px solid var(--bd);border-radius:8px;background
 button:active{transform:scale(.97);border-color:var(--ac)}
 button:disabled{opacity:.4;pointer-events:none}
 button.p{background:var(--ac);color:#111;font-weight:700;border-color:var(--ac)}
+button.gbtn{background:#fff;color:#111;font-weight:600;border-color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%}
 button.d{color:#e05244}
 button.on{background:rgba(255,157,46,.18);border-color:var(--ac);color:var(--ac);font-weight:600}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(255,157,46,.22)}
@@ -36,6 +37,9 @@ button.big{padding:16px 18px;font-size:16px}
 .sync-pill{font-size:12px;font-weight:500;padding:3px 9px;border-radius:999px;border:1px solid var(--bd);background:#141414;color:var(--mu);white-space:nowrap}
 .sync-pill.pend{color:#ffb347;border-color:#5a3e14}
 .sync-pill.ok{color:#7cd992;border-color:#23492c}
+.sep{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px;margin:14px 0}
+.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--bd)}
+.card-box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0}
 
 /* Panel de controles compacto */
 .ctl{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
@@ -210,7 +214,7 @@ let favs=new Set(JSON.parse(localStorage.getItem('ac_favs')||'[]'));
 let recents=JSON.parse(localStorage.getItem('ac_recents')||'[]');
 let songTones=JSON.parse(localStorage.getItem('ac_song_tone')||'{}');
 let listFilter='all',listSort='alpha';
-let resetUserData=null;
+let userMeta={};
 
 const saveFavs=()=>{try{localStorage.setItem('ac_favs',JSON.stringify([...favs]))}catch(e){}};
 const toggleFav=id=>{if(favs.has(id))favs.delete(id);else favs.add(id);saveFavs();draw()};
@@ -345,13 +349,14 @@ function formatSongText(raw){
   return out.join('\n');
 }
 
-/* Firebase RTDB + Cola Offline + Firebase Auth REST opcional */
+/* Firebase RTDB + Firebase Auth SDK (Google, Correo, Teléfono) */
 const DB='https://acordes-77dfc-default-rtdb.europe-west1.firebasedatabase.app';
 const Q_KEY='ac_sync_q_v1';
 let syncQ=[];
 try{syncQ=JSON.parse(localStorage.getItem(Q_KEY)||'[]')}catch(e){syncQ=[]}
 let idToken=sessionStorage.getItem('ac_idtok')||'';
 let fbApiKey=localStorage.getItem('ac_fb_apikey')||'';
+let fbAuthObj=null;
 
 function saveQueue(){try{localStorage.setItem(Q_KEY,JSON.stringify(syncQ))}catch(e){}updateSyncBadge()}
 function updateSyncBadge(){
@@ -399,21 +404,32 @@ async function flushQueue(){
 window.addEventListener('online',()=>{updateSyncBadge();flushQueue()});
 window.addEventListener('offline',updateSyncBadge);
 
-async function fbAuthSync(u,pw,isReg){
-  try{
-    if(!fbApiKey){const cfg=await R('/_config/apiKey').catch(()=>null);if(cfg){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}}
-    if(!fbApiKey)return;
-    const ep=isReg?'accounts:signUp':'accounts:signInWithPassword';
-    const res=await fetch('https://identitytoolkit.googleapis.com/v1/'+ep+'?key='+encodeURIComponent(fbApiKey),{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({email:u+'@cancionero.app',password:pw,returnSecureToken:true})
+async function ensureFbAuth(){
+  if(fbAuthObj)return fbAuthObj;
+  if(!fbApiKey){
+    const cfg=await R('/_config/apiKey').catch(()=>null);
+    if(cfg){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}
+  }
+  if(!fbApiKey)return null;
+  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+  if(!firebase.apps.length){
+    firebase.initializeApp({
+      apiKey:fbApiKey,
+      authDomain:'acordes-77dfc.firebaseapp.com',
+      databaseURL:DB,
+      projectId:'acordes-77dfc'
     });
-    const data=await res.json();
-    if(data&&data.idToken){idToken=data.idToken;sessionStorage.setItem('ac_idtok',idToken)}
-    else if(!isReg&&data&&data.error&&data.error.message==='EMAIL_NOT_FOUND'){
-      await fbAuthSync(u,pw,true);
+  }
+  fbAuthObj=firebase.auth();
+  fbAuthObj.languageCode='es';
+  fbAuthObj.onIdTokenChanged(async u=>{
+    if(u){
+      idToken=await u.getIdToken().catch(()=>'');
+      if(idToken)sessionStorage.setItem('ac_idtok',idToken);
     }
-  }catch(e){}
+  });
+  return fbAuthObj;
 }
 
 const $=id=>document.getElementById(id),v=id=>$(id).value,ea=s=>esc(s).replace(/"/g,'&quot;');
@@ -423,6 +439,7 @@ const LC=new Map(),nz=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const gk=n=>nz(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const tKey=t=>nz(t).replace(/[^a-z0-9]+/g,' ').trim();
 const xKey=t=>nz(t).replace(/\s+/g,' ').trim();
+const normPhone=p=>(p||'').replace(/[^\d+]/g,'');
 function isDup(list,title,text,skipId){const tk=tKey(title),xk=xKey(text);return list.some(s=>s.id!==skipId&&((tk&&tKey(s.title)===tk)||(xk.length>25&&xKey(s.text)===xk)))}
 function dedup(list){const seenT=new Set(),seenX=new Set(),out=[];for(const s of list){const tk=tKey(s.title),xk=xKey(s.text);if((tk&&seenT.has(tk))||(xk.length>25&&seenX.has(xk)))continue;if(tk)seenT.add(tk);if(xk.length>25)seenX.add(xk);out.push(s)}return out}
 let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,ALLD=null,ALLs='',P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='',authMode='login';
@@ -431,7 +448,7 @@ const saveMG=()=>{if(me)try{localStorage.setItem('ac_groups_'+me,JSON.stringify(
 const NAV_K='ac_nav_v1';
 function saveNav(){try{const v=view==='edit'?(cur?'song':'list'):view;sessionStorage.setItem(NAV_K,JSON.stringify({ctx,view:v,curId:cur?cur.id:null,fid,fIdx,back,st,q,authMode,after}))}catch(e){}}
 function loadNav(){try{return JSON.parse(sessionStorage.getItem(NAV_K)||'null')}catch(e){return null}}
-function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3800)}
 function err(t){const e=$('er');if(e)e.textContent=t}
 function norm(d){d=d||{};const o=x=>Array.isArray(x)?Object.fromEntries(x.filter(Boolean).map(s=>[s.id,s])):(x||{});return{edits:d.edits||{},added:o(d.added),deleted:Array.isArray(d.deleted)?Object.fromEntries(d.deleted.map(i=>[i,true])):(d.deleted||{})}}
 const has=o=>Object.keys(o.edits).length+Object.keys(o.added).length+Object.keys(o.deleted).length>0;
@@ -461,8 +478,9 @@ async function loadMe(){let loc={};try{loc=JSON.parse(localStorage.getItem('song
 let aloc={};try{aloc=JSON.parse(localStorage.getItem('songs_all_v1')||'{}')}catch(e){}ALLD=norm(aloc);
 try{const pubC=await R('/canciones');if(pubC!==null){ALLD=norm(pubC);ALLs=JSON.stringify(ALLD);localStorage.setItem('songs_all_v1',ALLs)}}catch(e){}
 if(me){try{MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){MG={}}
+try{const uinfo=await R('/users/'+me);if(uinfo)userMeta=uinfo}catch(e){}
 try{const c=await R('/profiles/'+me);if(c)PD=norm(c);else if(has(PD))await R('/profiles/'+me,'PUT',PD)}catch(e){}
-try{const g=await R('/users/'+me+'/groups');if(g!==null){MG=g||{};saveMG()}}catch(e){}}else MG={}}
+try{const g=await R('/users/'+me+'/groups');if(g!==null){MG=g||{};saveMG()}}catch(e){}}else{MG={};userMeta={}}}
 
 function save(){const grp=ctx.t==='g',pub=ctx.t==='all',ref=grp?getPool():BASE,bm=Object.fromEntries(ref.map(b=>[b.id,b])),N={edits:{},added:{},deleted:{}};
 songs.forEach(s=>{const b=bm[s.id],o={title:s.title,key:s.key||'',text:s.text,tags:s.tags||''};if(!b)N.added[s.id]={id:s.id,...o};else if(b.title!==o.title||(b.key||'')!==o.key||b.text!==o.text||(b.tags||'')!==o.tags)N.edits[s.id]=o});
@@ -516,13 +534,18 @@ function folderStep(delta){
 }
 
 function pk(id){if(lpLock){lpLock=false;return}if(pickMode)addItem(id);else{back='';fIdx=-1;go('song',id)}}
-function openAuth(mode){authMode=mode;resetUserData=null;view='auth';draw();setTimeout(()=>{const u=$('au');if(u)u.focus()},30)}
+function openAuth(mode){authMode=mode;view='auth';draw();setTimeout(()=>{const u=$('au');if(u)u.focus()},30)}
 function draw(){closeCtx();saveNav();if(view==='list'||view==='song'||view==='edit')return drawOld();setFsMode(false);let h='';
-if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='forgot')h=vForgot();else if(view==='chpw')h=vChPw();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
+if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='forgot')h=vForgot();else if(view==='account')h=vAccount();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
 $('app').innerHTML=h}
 
+function displayUserName(){
+  if(!me)return'';
+  return userMeta.displayName||userMeta.email||me;
+}
+
 function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1><span>Cancionero<\/span>'+syncBadgeHTML()+'<\/h1>'
-+'<div class="row ub">'+(me?'<span><b>'+esc(me)+'<\/b><\/span><div class="row" style="margin:0"><button onclick="view=\'chpw\';draw()">Contraseña<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
++'<div class="row ub">'+(me?'<span><b>'+esc(displayUserName())+'<\/b>'+(userMeta.email?' <small class="hint">('+esc(userMeta.email)+')</small>':'')+'<\/span><div class="row" style="margin:0"><button onclick="view=\'account\';draw()">Cuenta / Vincular<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
 +'<button class="item big" onclick="openAll()"><b>Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button>'
 +'<button class="item big" onclick="openMe()"><b>Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button>'
 +'<button class="item big" onclick="need(\'newgroup\')"><b>Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button>'
@@ -556,125 +579,324 @@ async function importBackup(inp){
   inp.value='';
 }
 
-function vChPw(){
-  return'<div class="row"><button type="button" onclick="view=\'menu\';draw()">Volver<\/button><\/div><h1>Contraseña y recuperación<\/h1>'
-  +'<form onsubmit="event.preventDefault();changeUserPw()">'
-  +'<div class="row"><input id="opw" type="password" placeholder="Contraseña actual" required><\/div>'
-  +'<div class="row"><input id="npw" type="password" placeholder="Nueva contraseña (mín. 4 caracteres)" required><\/div>'
-  +'<h2>Pregunta de seguridad (para recuperar si la olvidas)<\/h2>'
-  +'<div class="row"><input id="sq" placeholder="Pregunta (ej. Nombre de mi primera mascota)"><\/div>'
-  +'<div class="row"><input id="sa" placeholder="Respuesta secreta"><\/div>'
-  +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
-  +'<button type="submit" class="p">Guardar cambios<\/button><\/form>';
-}
-async function changeUserPw(){
-  const o=v('opw'),n=v('npw'),sq=v('sq').trim(),sa=nz(v('sa')).trim();
-  if(n.length<4)return err('La nueva contraseña necesita al menos 4 caracteres');
-  try{
-    const d=await R('/users/'+me);
-    if(!d||d.hash!==await hp(o,d.salt))return err('La contraseña actual no es correcta');
-    const salt=rs();
-    const patch={salt,hash:await hp(n,salt)};
-    if(sq&&sa){const ssalt=rs();patch.sq=sq;patch.ssalt=ssalt;patch.shash=await hp(sa,ssalt)}
-    await R('/users/'+me,'PATCH',patch);
-    view='menu';notice='Contraseña actualizada';draw();
-  }catch(e){err('No hay conexión con la base de datos')}
-}
+const GOOGLE_SVG='<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
 function vAuth(){
   const reg=authMode==='reg';
   return'<div class="row"><button type="button" onclick="after=\'\';view=\'menu\';draw()">Volver<\/button><\/div>'
-  +'<h1>'+(reg?'Crear usuario':'Iniciar sesión')+'<\/h1>'
+  +'<h1>'+(reg?'Crear cuenta':'Iniciar sesión')+'<\/h1>'
+  +'<button type="button" class="gbtn" onclick="loginWithGoogle()">'+GOOGLE_SVG+'<span>Continuar con Google<\/span><\/button>'
+  +'<div class="sep">o con correo / usuario<\/div>'
   +'<form onsubmit="event.preventDefault();auth('+reg+')">'
-  +'<div class="row"><input id="au" placeholder="Usuario (letras sin tildes, números, _ o -)" autocapitalize="none" autocomplete="username" required><\/div>'
-  +'<div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="'+(reg?'new-password':'current-password')+'" required><\/div>'
-  +(reg?'<h2>Pregunta de seguridad (opcional)<\/h2><div class="row"><input id="rsq" placeholder="Pregunta por si olvidas la contraseña (ej. Ciudad donde nací)"><\/div><div class="row"><input id="rsa" placeholder="Respuesta"><\/div>':'')
+  +(reg
+    ?'<div class="row"><input id="au" placeholder="Nombre de usuario (ej. gabriel)" autocapitalize="none" required><\/div>'
+     +'<div class="row"><input id="aem" type="email" placeholder="Correo electrónico (para recuperar contraseña)" autocomplete="email" required><\/div>'
+     +'<div class="row"><input id="aph" type="tel" placeholder="Teléfono con prefijo (opcional, ej. +34600112233)" autocomplete="tel"><\/div>'
+     +'<div class="row"><input id="ap" type="password" placeholder="Contraseña (mín. 6 caracteres)" autocomplete="new-password" required><\/div>'
+    :'<div class="row"><input id="au" placeholder="Correo electrónico, usuario o teléfono" autocapitalize="none" autocomplete="username" required><\/div>'
+     +'<div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="current-password" required><\/div>')
   +'<label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label>'
   +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
   +'<div class="row">'
-    +'<button type="submit" class="p">'+(reg?'Crear usuario':'Entrar')+'<\/button>'
-    +'<button type="button" onclick="openAuth(\''+(reg?'login':'reg')+'\')">'+(reg?'Ya tengo usuario · Entrar':'No tengo usuario · Crear usuario')+'<\/button>'
-    +(!reg?'<button type="button" onclick="resetUserData=null;view=\'forgot\';draw()">He olvidado mi contraseña<\/button>':'')
+    +'<button type="submit" class="p">'+(reg?'Crear cuenta':'Entrar')+'<\/button>'
+    +'<button type="button" onclick="openAuth(\''+(reg?'login':'reg')+'\')">'+(reg?'Ya tengo cuenta · Entrar':'No tengo cuenta · Crear cuenta')+'<\/button>'
+    +(!reg?'<button type="button" onclick="view=\'forgot\';draw()">He olvidado mi contraseña<\/button>':'')
   +'<\/div><\/form>'
-  +'<p class="hint">Con tu usuario, tus cambios en «Mis acordes» se guardan en la nube y los ves en todos tus dispositivos.<\/p>';
+  +'<p class="hint">Con tu cuenta, tus cambios en «Mis acordes» y tus grupos se sincronizan en todos tus dispositivos.<\/p>';
 }
 
 function vForgot(){
-  if(!resetUserData){
-    return'<div class="row"><button type="button" onclick="openAuth(\'login\')">Volver<\/button><\/div>'
-    +'<h1>Recuperar contraseña<\/h1>'
-    +'<form onsubmit="event.preventDefault();checkForgotUser()">'
-    +'<div class="row"><input id="fu" placeholder="Escribe tu nombre de usuario" autocapitalize="none" required><\/div>'
-    +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
-    +'<button type="submit" class="p">Continuar<\/button>'
-    +'<\/form>';
-  }
-  return'<div class="row"><button type="button" onclick="resetUserData=null;draw()">Cambiar usuario<\/button><\/div>'
-  +'<h1>Recuperar contraseña de «'+esc(resetUserData.u)+'»<\/h1>'
-  +(resetUserData.sq
-    ?'<p><b>Pregunta de seguridad:</b> '+esc(resetUserData.sq)+'<\/p>'
-     +'<form onsubmit="event.preventDefault();completeForgotReset()">'
-     +'<div class="row"><input id="fsa" placeholder="Tu respuesta" required><\/div>'
-     +'<div class="row"><input id="fnp" type="password" placeholder="Nueva contraseña (mín. 4 caracteres)" required><\/div>'
-     +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
-     +'<button type="submit" class="p">Restablecer contraseña<\/button>'
-     +'<\/form>'
-    :'<p class="hint">Esta cuenta no tiene configurada una pregunta de seguridad.<\/p>'
-     +'<p class="hint">Como las contraseñas se guardan cifradas y sin correo electrónico, si no recuerdas la contraseña puedes crear un usuario nuevo e importar tu copia de seguridad (.json) o pedir al creador de tu grupo que te vuelva a añadir.<\/p>'
-     +'<div class="row"><button class="p" onclick="openAuth(\'reg\')">Crear usuario nuevo<\/button><button onclick="openAuth(\'login\')">Volver a intentar entrar<\/button><\/div>');
+  return'<div class="row"><button type="button" onclick="openAuth(\'login\')">Volver<\/button><\/div>'
+  +'<h1>Recuperar contraseña<\/h1>'
+  +'<p class="hint">Introduce tu correo electrónico, nombre de usuario o teléfono vinculado y te enviaremos un enlace para restablecer tu contraseña.<\/p>'
+  +'<form onsubmit="event.preventDefault();sendPasswordReset()">'
+  +'<div class="row"><input id="fident" placeholder="Correo, usuario o teléfono" autocapitalize="none" required><\/div>'
+  +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
+  +'<button type="submit" class="p">Enviar enlace de recuperación<\/button>'
+  +'<\/form>';
 }
 
-async function checkForgotUser(){
-  const u=v('fu').trim().toLowerCase();
-  if(!u)return err('Escribe tu usuario');
+async function sendPasswordReset(){
+  const raw=v('fident').trim();
+  if(!raw)return err('Escribe tu correo, usuario o teléfono');
+  err('');
   try{
-    const d=await R('/users/'+u);
-    if(!d)return err('No existe ningún usuario con ese nombre');
-    resetUserData={u,...d};
-    draw();
-  }catch(e){err('No hay conexión con la base de datos')}
-}
-
-async function completeForgotReset(){
-  const ans=nz(v('fsa')).trim(),np=v('fnp');
-  if(!resetUserData||!resetUserData.sq)return;
-  if(np.length<4)return err('La nueva contraseña necesita al menos 4 caracteres');
-  try{
-    const h=await hp(ans,resetUserData.ssalt);
-    if(h!==resetUserData.shash)return err('La respuesta no coincide');
-    const salt=rs();
-    await R('/users/'+resetUserData.u,'PATCH',{salt,hash:await hp(np,salt)});
-    const u=resetUserData.u;
-    resetUserData=null;
+    let targetEmail='';
+    if(raw.includes('@')){
+      targetEmail=raw.toLowerCase();
+    }else{
+      const key=gk(raw);
+      const u=key?await R('/users/'+key).catch(()=>null):null;
+      if(u&&u.email){
+        targetEmail=u.email;
+      }else{
+        const ph=normPhone(raw);
+        if(ph.length>=6){
+          const mappedUser=await R('/phoneIndex/'+encodeURIComponent(ph)).catch(()=>null);
+          if(mappedUser){
+            const u2=await R('/users/'+mappedUser).catch(()=>null);
+            if(u2&&u2.email)targetEmail=u2.email;
+          }
+        }
+      }
+    }
+    if(!targetEmail){
+      return err('No encontramos un correo vinculado a esa cuenta. Si entrabas con Google, pulsa «Continuar con Google».');
+    }
+    const fa=await ensureFbAuth();
+    if(!fa)return err('Servicio de recuperación no disponible sin conexión');
+    await fa.sendPasswordResetEmail(targetEmail);
     openAuth('login');
-    setTimeout(()=>{const inp=$('au');if(inp)inp.value=u;toast('Contraseña restablecida. Ya puedes entrar.')},40);
-  }catch(e){err('No hay conexión con la base de datos')}
+    toast('Enlace de recuperación enviado a '+targetEmail+' (revisa también Spam)');
+  }catch(e){
+    if(e&&e.code==='auth/user-not-found')err('No hay ninguna cuenta registrada con ese correo');
+    else if(e&&e.code==='auth/invalid-email')err('El formato del correo electrónico no es válido');
+    else err('No se pudo enviar el correo: '+(e.message||'revisa tu conexión'));
+  }
+}
+
+function vAccount(){
+  const hasGoogle=!!userMeta.googleEmail;
+  return'<div class="row"><button type="button" onclick="view=\'menu\';draw()">Volver<\/button><\/div>'
+  +'<h1>Cuenta y métodos de acceso<\/h1>'
+  +'<div class="card-box">'
+    +'<div><b>Usuario:</b> '+esc(displayUserName())+'</div>'
+    +'<div style="margin-top:4px"><b>Correo vinculado:</b> '+(userMeta.email?esc(userMeta.email):'<span class="hint">Ninguno (añádelo abajo para poder recuperar contraseña)</span>')+'</div>'
+    +'<div style="margin-top:4px"><b>Teléfono vinculado:</b> '+(userMeta.phone?esc(userMeta.phone):'<span class="hint">Ninguno</span>')+'</div>'
+    +'<div style="margin-top:4px"><b>Google:</b> '+(hasGoogle?'✓ Vinculado ('+esc(userMeta.googleEmail)+')':'<span class="hint">No vinculado</span>')+'</div>'
+  +'</div>'
+  +'<h2>Vincular Google<\/h2>'
+  +'<button type="button" class="gbtn" onclick="linkGoogleAccount()">'+GOOGLE_SVG+'<span>'+(hasGoogle?'Cambiar cuenta de Google vinculada':'Vincular mi cuenta de Google')+'<\/span><\/button>'
+  +'<h2>Vincular o actualizar correo y teléfono<\/h2>'
+  +'<form onsubmit="event.preventDefault();saveContactLinks()">'
+    +'<div class="row"><input id="lem" type="email" placeholder="Correo electrónico" value="'+ea(userMeta.email||'')+'"><\/div>'
+    +'<div class="row"><input id="lph" type="tel" placeholder="Teléfono con prefijo (ej. +34600112233)" value="'+ea(userMeta.phone||'')+'"><\/div>'
+    +'<div class="row"><input id="lpw" type="password" placeholder="Contraseña actual (necesaria si añades/cambias correo)"><\/div>'
+    +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
+    +'<button type="submit" class="p">Guardar datos de recuperación<\/button>'
+  +'<\/form>'
+  +'<h2>Cambiar contraseña<\/h2>'
+  +'<form onsubmit="event.preventDefault();changeUserPw()">'
+    +'<div class="row"><input id="opw" type="password" placeholder="Contraseña actual" required><\/div>'
+    +'<div class="row"><input id="npw" type="password" placeholder="Nueva contraseña (mín. 6 caracteres)" required><\/div>'
+    +'<button type="submit">Actualizar contraseña<\/button>'
+  +'<\/form>';
+}
+
+async function linkGoogleAccount(){
+  try{
+    const fa=await ensureFbAuth();
+    if(!fa)return toast('No hay conexión con Firebase');
+    const provider=new firebase.auth.GoogleAuthProvider();
+    let res;
+    if(fa.currentUser){
+      res=await fa.currentUser.linkWithPopup(provider).catch(async e=>{
+        if(e.code==='auth/credential-already-in-use'||e.code==='auth/provider-already-linked'){
+          return await fa.signInWithPopup(provider);
+        }
+        throw e;
+      });
+    }else{
+      res=await fa.signInWithPopup(provider);
+    }
+    const gu=res&&res.user;
+    if(!gu)return;
+    const gEmail=(gu.email||'').toLowerCase();
+    const patch={googleEmail:gEmail,googleUid:gu.uid};
+    if(!userMeta.email&&gEmail)patch.email=gEmail;
+    await R('/users/'+me,'PATCH',patch);
+    if(gEmail)await R('/emailIndex/'+gk(gEmail),'PUT',me).catch(()=>{});
+    userMeta={...userMeta,...patch};
+    draw();
+    toast('Cuenta de Google vinculada ('+gEmail+')');
+  }catch(e){
+    if(e&&e.code!=='auth/popup-closed-by-user')toast('No se pudo vincular Google: '+(e.message||''));
+  }
+}
+
+async function saveContactLinks(){
+  const em=v('lem').trim().toLowerCase(),ph=normPhone(v('lph').trim()),pw=v('lpw');
+  err('');
+  try{
+    const patch={};
+    if(ph!==(userMeta.phone||'')){
+      if(userMeta.phone)await R('/phoneIndex/'+encodeURIComponent(userMeta.phone),'DELETE').catch(()=>{});
+      if(ph)await R('/phoneIndex/'+encodeURIComponent(ph),'PUT',me).catch(()=>{});
+      patch.phone=ph;
+    }
+    if(em&&em!==(userMeta.email||'')){
+      const fa=await ensureFbAuth();
+      if(fa){
+        if(!fa.currentUser){
+          if(!pw)return err('Escribe tu contraseña actual para vincular el correo');
+          await fa.createUserWithEmailAndPassword(em,pw).catch(async e=>{
+            if(e.code==='auth/email-already-in-use')await fa.signInWithEmailAndPassword(em,pw);
+            else throw e;
+          });
+        }else{
+          await fa.currentUser.updateEmail(em).catch(()=>{});
+        }
+      }
+      await R('/emailIndex/'+gk(em),'PUT',me).catch(()=>{});
+      patch.email=em;
+    }
+    if(Object.keys(patch).length){
+      await R('/users/'+me,'PATCH',patch);
+      userMeta={...userMeta,...patch};
+      draw();
+      toast('Datos vinculados correctamente');
+    }else{
+      toast('No hay cambios que guardar');
+    }
+  }catch(e){
+    err('No se pudo guardar: '+(e.message||'revisa los datos'));
+  }
+}
+
+async function changeUserPw(){
+  const o=v('opw'),n=v('npw');
+  if(n.length<6)return err('La nueva contraseña necesita al menos 6 caracteres');
+  try{
+    const fa=await ensureFbAuth();
+    if(fa&&fa.currentUser){
+      await fa.currentUser.updatePassword(n);
+    }
+    const d=await R('/users/'+me);
+    if(d&&d.salt){
+      if(d.hash!==await hp(o,d.salt))return err('La contraseña actual no es correcta');
+      const salt=rs();
+      await R('/users/'+me,'PATCH',{salt,hash:await hp(n,salt)});
+    }
+    view='menu';notice='Contraseña actualizada';draw();
+  }catch(e){err('No se pudo actualizar: '+(e.message||'vuelve a iniciar sesión e inténtalo de nuevo'))}
+}
+
+async function loginWithGoogle(){
+  err('');
+  try{
+    const fa=await ensureFbAuth();
+    if(!fa)return err('No hay conexión con Firebase');
+    const provider=new firebase.auth.GoogleAuthProvider();
+    const res=await fa.signInWithPopup(provider);
+    const gu=res&&res.user;
+    if(!gu)return;
+    const gEmail=(gu.email||'').toLowerCase();
+    let targetUser=gEmail?await R('/emailIndex/'+gk(gEmail)).catch(()=>null):null;
+    if(!targetUser){
+      targetUser='g_'+gu.uid.slice(0,14).toLowerCase();
+      const existing=await R('/users/'+targetUser).catch(()=>null);
+      if(!existing){
+        const uObj={
+          displayName:gu.displayName||gEmail.split('@')[0],
+          email:gEmail,
+          googleEmail:gEmail,
+          googleUid:gu.uid,
+          created:Date.now()
+        };
+        await R('/users/'+targetUser,'PUT',uObj);
+      }
+      if(gEmail)await R('/emailIndex/'+gk(gEmail),'PUT',targetUser).catch(()=>{});
+    }
+    me=targetUser;
+    localStorage.setItem('ac_user',me);
+    await loadMe();
+    apply(PD,true);
+    view=after||'menu';after='';
+    if(view==='join')loadPub();
+    draw();
+    toast('Sesión iniciada con Google');
+  }catch(e){
+    if(e&&e.code!=='auth/popup-closed-by-user')err('Error con Google: '+(e.message||'revisa que Google esté activado en Firebase Auth'));
+  }
 }
 
 async function auth(reg){
-  const u=v('au').trim().toLowerCase(),p=v('ap'),rem=$('rem')?$('rem').checked:true;
-  if(!/^[a-z0-9_-]{3,20}$/.test(u))return err('Usuario: 3 a 20 caracteres (letras sin tildes, números, _ o -)');
+  const rawIdent=v('au').trim(),p=v('ap'),rem=$('rem')?$('rem').checked:true;
+  err('');
   if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
   try{
-    const d=await R('/users/'+u);
+    const fa=await ensureFbAuth();
     if(reg){
-      if(d)return err('Ese usuario ya existe');
+      const u=gk(rawIdent);
+      const em=v('aem').trim().toLowerCase();
+      const ph=normPhone(v('aph').trim());
+      if(!/^[a-z0-9_-]{3,24}$/.test(u))return err('Usuario: 3 a 24 caracteres (letras sin tildes, números, _ o -)');
+      if(!em||!em.includes('@'))return err('Introduce un correo electrónico válido');
+      if(p.length<6)return err('La contraseña necesita al menos 6 caracteres');
+      const d=await R('/users/'+u);
+      if(d)return err('Ese nombre de usuario ya existe');
+      if(fa){
+        await fa.createUserWithEmailAndPassword(em,p);
+      }
       const salt=rs();
-      const userObj={salt,hash:await hp(p,salt),created:Date.now()};
-      const sq=$('rsq')?v('rsq').trim():'',sa=$('rsa')?nz(v('rsa')).trim():'';
-      if(sq&&sa){const ssalt=rs();userObj.sq=sq;userObj.ssalt=ssalt;userObj.shash=await hp(sa,ssalt)}
-      await fbAuthSync(u,p,true);
+      const userObj={salt,hash:await hp(p,salt),email:em,phone:ph||'',created:Date.now()};
       await R('/users/'+u,'PUT',userObj);
+      await R('/emailIndex/'+gk(em),'PUT',u).catch(()=>{});
+      if(ph.length>=6)await R('/phoneIndex/'+encodeURIComponent(ph),'PUT',u).catch(()=>{});
+      me=u;
     }else{
-      if(!d||d.hash!==await hp(p,d.salt))return err('Usuario o contraseña incorrectos');
-      await fbAuthSync(u,p,false);
+      let u='',d=null,emailForFb='';
+      if(rawIdent.includes('@')){
+        emailForFb=rawIdent.toLowerCase();
+        u=await R('/emailIndex/'+gk(emailForFb)).catch(()=>null)||'';
+        if(u)d=await R('/users/'+u).catch(()=>null);
+      }else{
+        const cand=gk(rawIdent);
+        d=cand?await R('/users/'+cand).catch(()=>null):null;
+        if(d){
+          u=cand;
+          emailForFb=d.email||'';
+        }else{
+          const ph=normPhone(rawIdent);
+          if(ph.length>=6){
+            const mapped=await R('/phoneIndex/'+encodeURIComponent(ph)).catch(()=>null);
+            if(mapped){
+              u=mapped;
+              d=await R('/users/'+u).catch(()=>null);
+              emailForFb=d?d.email||'':'';
+            }
+          }
+        }
+      }
+      let ok=false;
+      if(fa&&emailForFb){
+        try{
+          await fa.signInWithEmailAndPassword(emailForFb,p);
+          ok=true;
+          if(!u){
+            u='e_'+gk(emailForFb).slice(0,18);
+            const ex=await R('/users/'+u).catch(()=>null);
+            if(!ex)await R('/users/'+u,'PUT',{email:emailForFb,created:Date.now()});
+            await R('/emailIndex/'+gk(emailForFb),'PUT',u).catch(()=>{});
+          }
+        }catch(e){}
+      }
+      if(!ok&&d&&d.salt&&d.hash===await hp(p,d.salt)){
+        ok=true;
+        if(fa&&emailForFb){
+          await fa.createUserWithEmailAndPassword(emailForFb,p).catch(()=>{});
+        }
+      }
+      if(!ok||!u)return err('Credenciales incorrectos');
+      me=u;
     }
-    me=u;localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');(rem?localStorage:sessionStorage).setItem('ac_user',u);
+    localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');
+    (rem?localStorage:sessionStorage).setItem('ac_user',me);
     await loadMe();apply(PD,true);view=after||'menu';after='';if(view==='join')loadPub();draw();
-  }catch(e){err('No hay conexión con la base de datos')}
+  }catch(e){
+    if(e&&e.code==='auth/email-already-in-use')err('Ese correo ya está registrado. Prueba a iniciar sesión.');
+    else err('Error: '+(e.message||'no hay conexión con la base de datos'));
+  }
 }
-function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';idToken='';sessionStorage.removeItem('ac_idtok');localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');sessionStorage.removeItem(NAV_K);loadMe().then(toMenu)}
-function need(w){if(!me){after=w;openAuth('login');return toast('Primero inicia sesión o crea un usuario')}view=w;if(w==='join')loadPub();draw()}
+
+async function logout(){
+  if(fbAuthObj)await fbAuthObj.signOut().catch(()=>{});
+  if(me)localStorage.removeItem('ac_groups_'+me);
+  me='';userMeta={};idToken='';sessionStorage.removeItem('ac_idtok');
+  localStorage.removeItem('ac_user');sessionStorage.removeItem('ac_user');
+  sessionStorage.removeItem(NAV_K);loadMe().then(toMenu);
+}
+function need(w){if(!me){after=w;openAuth('login');return toast('Primero inicia sesión o crea una cuenta')}view=w;if(w==='join')loadPub();draw()}
 function openAll(keep){stopPoll();ctx={t:'all'};G=null;apply(ALLD,true);if(!keep){view='list';q='';back='';pickMode=false;fIdx=-1}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw();startPubPoll()}
 function openMe(keep){stopPoll();ctx={t:'me'};G=null;apply(PD,true);if(!keep){view='list';q='';back='';pickMode=false;fIdx=-1}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw()}
 function toMenu(){stopPoll();setFsMode(false);ctx={t:'me'};G=null;cur=null;fid=null;fIdx=-1;apply(PD,false);view='menu';back='';pickMode=false;draw();R('/canciones').then(c=>{if(c!==null){ALLD=norm(c);ALLs=JSON.stringify(ALLD);try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}if(view==='menu')draw()}}).catch(()=>{});if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
