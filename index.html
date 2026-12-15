@@ -37,6 +37,10 @@ button.big{padding:16px 18px;font-size:16px}
 .sync-pill{font-size:12px;font-weight:500;padding:3px 9px;border-radius:999px;border:1px solid var(--bd);background:#141414;color:var(--mu);white-space:nowrap}
 .sync-pill.pend{color:#ffb347;border-color:#5a3e14}
 .sync-pill.ok{color:#7cd992;border-color:#23492c}
+.live-pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(255,157,46,.18);color:var(--ac);border:1px solid var(--ac);white-space:nowrap;animation:pulseLive 2s infinite}
+@keyframes pulseLive{0%,100%{opacity:1}50%{opacity:.65}}
+.live-card{display:block;width:100%;text-align:left;margin:8px 0;padding:14px;background:rgba(255,157,46,.11);border:1px solid var(--ac);border-left:4px solid var(--ac);border-radius:10px}
+.live-card b{color:var(--ac);font-size:16px}
 .sep{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:12px;margin:14px 0}
 .sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--bd)}
 .card-box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0}
@@ -52,7 +56,7 @@ button.big{padding:16px 18px;font-size:16px}
 .ctl .hint{flex-basis:100%;margin:0}
 .lab{color:var(--mu);font-size:13px;padding-left:2px}
 
-pre#sp{overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace;margin:10px 0;white-space:pre;background:#101010;border:1px solid var(--bd);border-radius:10px;padding:14px}
+pre#sp{overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace;margin:10px 0;white-space:pre;background:#101010;border:1px solid var(--bd);border-radius:10px;padding:14px;touch-action:pan-y}
 .c{color:var(--ch);font-weight:700}
 .hint{color:var(--mu);font-size:13px}
 #l{display:grid;grid-template-columns:1fr;gap:0 12px}
@@ -216,6 +220,9 @@ let songTones=JSON.parse(localStorage.getItem('ac_song_tone')||'{}');
 let listFilter='all',listSort='alpha';
 let userMeta={};
 
+/* Estado de Sesión en Vivo (WebSockets baja latencia) */
+let liveSid=null,liveData=null,liveIsHost=false,liveRef=null,liveListRef=null,liveSessionsMap={},livePickSource='me';
+
 const saveFavs=()=>{try{localStorage.setItem('ac_favs',JSON.stringify([...favs]))}catch(e){}};
 const toggleFav=id=>{if(favs.has(id))favs.delete(id);else favs.add(id);saveFavs();draw()};
 const pushRecent=id=>{recents=[id,...recents.filter(x=>x!==id)].slice(0,25);try{localStorage.setItem('ac_recents',JSON.stringify(recents))}catch(e){}};
@@ -349,7 +356,7 @@ function formatSongText(raw){
   return out.join('\n');
 }
 
-/* Firebase RTDB + Firebase Auth SDK (Google y Correo) */
+/* Firebase RTDB + Firebase Auth + Realtime Database SDK (WebSockets) */
 const DB='https://acordes-77dfc-default-rtdb.europe-west1.firebasedatabase.app';
 const Q_KEY='ac_sync_q_v1';
 let syncQ=[];
@@ -357,6 +364,7 @@ try{syncQ=JSON.parse(localStorage.getItem(Q_KEY)||'[]')}catch(e){syncQ=[]}
 let idToken=sessionStorage.getItem('ac_idtok')||'';
 let fbApiKey=localStorage.getItem('ac_fb_apikey')||'';
 let fbAuthObj=null;
+let fbDbObj=null;
 
 function saveQueue(){try{localStorage.setItem(Q_KEY,JSON.stringify(syncQ))}catch(e){}updateSyncBadge()}
 function updateSyncBadge(){
@@ -404,13 +412,12 @@ async function flushQueue(){
 window.addEventListener('online',()=>{updateSyncBadge();flushQueue()});
 window.addEventListener('offline',updateSyncBadge);
 
-async function ensureFbAuth(){
-  if(fbAuthObj)return fbAuthObj;
+async function ensureFbApp(){
+  if(firebase.apps&&firebase.apps.length)return true;
   const cfg=await R('/_config/apiKey').catch(()=>null);
   if(cfg&&cfg!==fbApiKey){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}
-  if(!fbApiKey)return null;
+  if(!fbApiKey)return false;
   await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
   if(!firebase.apps.length){
     firebase.initializeApp({
       apiKey:fbApiKey,
@@ -419,6 +426,14 @@ async function ensureFbAuth(){
       projectId:'acordes-77dfc'
     });
   }
+  return true;
+}
+
+async function ensureFbAuth(){
+  if(fbAuthObj)return fbAuthObj;
+  const ok=await ensureFbApp();
+  if(!ok)return null;
+  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
   fbAuthObj=firebase.auth();
   fbAuthObj.languageCode='es';
   fbAuthObj.onIdTokenChanged(async u=>{
@@ -428,6 +443,320 @@ async function ensureFbAuth(){
     }
   });
   return fbAuthObj;
+}
+
+async function ensureFbDb(){
+  if(fbDbObj)return fbDbObj;
+  const ok=await ensureFbApp();
+  if(!ok)return null;
+  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
+  fbDbObj=firebase.database();
+  return fbDbObj;
+}
+
+/* Motor de Sesión en Vivo por WebSockets (40-80 ms) */
+async function watchLiveList(){
+  const db=await ensureFbDb();
+  if(!db||liveListRef)return;
+  liveListRef=db.ref('liveSessions');
+  liveListRef.on('value',snap=>{
+    liveSessionsMap=snap.val()||{};
+    if(view==='menu'||view==='folders')draw();
+  });
+}
+
+function getVisibleLiveSessions(){
+  const now=Date.now();
+  return Object.entries(liveSessionsMap||{}).filter(([id,s])=>{
+    if(!s||!s.name)return false;
+    if(s.updatedAt&&now-s.updatedAt>12*3600*1000)return false;
+    if(s.pub)return true;
+    if(s.gid&&MG[s.gid])return true;
+    if(s.host===me)return true;
+    return false;
+  }).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));
+}
+
+function vNewLive(){
+  return'<div class="row"><button onclick="view=\'menu\';draw()">Volver<\/button><\/div>'
+  +'<h1>Nueva sesión en vivo<\/h1>'
+  +'<p class="hint">Crea una carpeta temporal para hoy. Solo tú podrás pasar las canciones deslizando de izquierda a derecha, y todos los que se unan las verán cambiar al instante sin necesidad de códigos.<\/p>'
+  +'<form onsubmit="event.preventDefault();createStandaloneLive()">'
+  +'<div class="row"><input id="lvname" placeholder="Nombre (ej. Alabanza Domingo, Retiro…)" required><\/div>'
+  +'<div class="row"><select id="lvvis"><option value="1">Visible para todos en el menú principal<\/option><option value="0">Solo para miembros de mis grupos<\/option><\/select><\/div>'
+  +'<button type="submit" class="p">📡 Crear sesión y añadir canciones<\/button>'
+  +'<\/form>';
+}
+
+async function createStandaloneLive(){
+  const name=v('lvname').trim()||'Sesión en vivo';
+  const pub=v('lvvis')==='1';
+  const db=await ensureFbDb();
+  if(!db)return toast('No hay conexión con Firebase');
+  const sid='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);
+  const hostId=me||('anon_'+Math.random().toString(36).slice(2,8));
+  const payload={
+    name,
+    host:hostId,
+    hostName:displayUserName()||'Director',
+    gid:ctx.t==='g'?ctx.gid:'',
+    pub:ctx.t==='g'?false:pub,
+    idx:0,
+    items:[],
+    updatedAt:Date.now()
+  };
+  await db.ref('liveSessions/'+sid).set(payload);
+  connectLiveSession(sid,true);
+}
+
+async function startLiveFromFolder(folderId){
+  const f=(G&&G.folders||{})[folderId];
+  if(!f)return;
+  const rawItems=f.items||[];
+  if(!rawItems.length)return toast('Añade al menos una canción a la carpeta primero');
+  const db=await ensureFbDb();
+  if(!db)return toast('No hay conexión con Firebase');
+  const items=rawItems.map(x=>{
+    const s=songs.find(z=>z.id===x.id);
+    if(!s)return null;
+    return{id:s.id,title:s.title,key:s.key||'',text:s.text,note:x.note||'',t:typeof x.t==='number'?x.t:0};
+  }).filter(Boolean);
+  if(!items.length)return toast('No se encontraron las canciones');
+  const sid='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);
+  const hostId=me||('anon_'+Math.random().toString(36).slice(2,8));
+  const payload={
+    name:G.meta.name+' · '+f.name,
+    host:hostId,
+    hostName:displayUserName()||'Director',
+    gid:ctx.gid,
+    pub:false,
+    idx:0,
+    items,
+    updatedAt:Date.now()
+  };
+  await db.ref('liveSessions/'+sid).set(payload);
+  connectLiveSession(sid,true);
+}
+
+async function connectLiveSession(sid,asHost){
+  const db=await ensureFbDb();
+  if(!db)return toast('No hay conexión con Firebase');
+  disconnectLive(false);
+  liveSid=sid;
+  liveIsHost=!!asHost;
+  liveRef=db.ref('liveSessions/'+sid);
+  liveRef.on('value',snap=>{
+    const val=snap.val();
+    if(!val){
+      toast('El director ha finalizado la sesión en vivo');
+      disconnectLive(true);
+      return;
+    }
+    const prevIdx=liveData?liveData.idx:-1;
+    const prevTone=(liveData&&liveData.items&&liveData.items[prevIdx])?liveData.items[prevIdx].t:null;
+    liveData=val;
+    if(!asHost&&me&&val.host===me)liveIsHost=true;
+    const items=val.items||[];
+    if(!items.length){
+      if(liveIsHost){view='live_manage';draw()}
+      else{view='live_wait';draw()}
+      return;
+    }
+    const idx=Math.min(Math.max(0,val.idx||0),items.length-1);
+    const it=items[idx];
+    cur={id:it.id,title:it.title,key:it.key||'',text:it.text};
+    if(prevIdx!==idx||prevTone!==it.t){
+      st.t=typeof it.t==='number'?it.t:0;
+      if(prevIdx!==idx)st.capo=0;
+    }
+    if(view!=='live_manage'&&view!=='live_pick'&&view!=='live_new_song'){
+      view='song';
+      draw();
+      if(prevIdx!==idx)scrollTo(0,0);
+    }else if(view==='live_manage'){
+      draw();
+    }
+  });
+}
+
+function disconnectLive(goHome){
+  if(liveRef){liveRef.off();liveRef=null}
+  liveSid=null;liveData=null;liveIsHost=false;
+  if(goHome){
+    setFsMode(false);
+    toMenu();
+  }
+}
+
+async function endLiveSession(){
+  if(!liveSid||!liveIsHost)return;
+  const ref=liveRef;
+  disconnectLive(true);
+  if(ref)await ref.remove().catch(()=>{});
+  toast('Sesión en vivo finalizada');
+}
+
+function liveStep(delta){
+  if(!liveSid||!liveIsHost||!liveData||!liveData.items)return;
+  const items=liveData.items;
+  const ni=(liveData.idx||0)+delta;
+  if(ni<0||ni>=items.length)return;
+  /* Cambio optimista en 0 ms en el director + envío instantáneo por WebSocket */
+  liveData.idx=ni;
+  const it=items[ni];
+  cur={id:it.id,title:it.title,key:it.key||'',text:it.text};
+  st.t=typeof it.t==='number'?it.t:0;
+  st.capo=0;
+  draw();
+  scrollTo(0,0);
+  if(liveRef)liveRef.update({idx:ni,updatedAt:Date.now()}).catch(()=>{});
+}
+
+function liveJump(idx){
+  if(!liveSid||!liveIsHost||!liveData||!liveData.items)return;
+  if(idx<0||idx>=liveData.items.length)return;
+  liveData.idx=idx;
+  view='song';
+  const it=liveData.items[idx];
+  cur={id:it.id,title:it.title,key:it.key||'',text:it.text};
+  st.t=typeof it.t==='number'?it.t:0;
+  st.capo=0;
+  draw();
+  scrollTo(0,0);
+  if(liveRef)liveRef.update({idx,updatedAt:Date.now()}).catch(()=>{});
+}
+
+function liveSyncTone(newT){
+  if(!liveSid||!liveIsHost||!liveData||!liveData.items||!liveRef)return;
+  const idx=liveData.idx||0;
+  if(!liveData.items[idx])return;
+  liveData.items[idx].t=newT;
+  liveRef.child('items/'+idx+'/t').set(newT).catch(()=>{});
+}
+
+function liveAddSongObj(s){
+  if(!liveSid||!liveIsHost||!liveData||!liveRef)return;
+  const items=[...(liveData.items||[])];
+  items.push({id:s.id||'lv'+Date.now(),title:s.title,key:s.key||firstChord(s.text),text:compactSongText(s.text),note:'',t:0});
+  liveData.items=items;
+  liveRef.update({items,updatedAt:Date.now()}).catch(()=>{});
+  toast('Añadida: '+s.title);
+}
+
+function liveRemoveSong(idx){
+  if(!liveSid||!liveIsHost||!liveData||!liveRef)return;
+  const items=[...(liveData.items||[])];
+  items.splice(idx,1);
+  const newIdx=Math.max(0,Math.min(liveData.idx||0,items.length-1));
+  liveData.items=items;
+  liveData.idx=newIdx;
+  liveRef.update({items,idx:newIdx,updatedAt:Date.now()}).catch(()=>{});
+  draw();
+}
+
+function liveMoveSong(idx,d){
+  if(!liveSid||!liveIsHost||!liveData||!liveRef)return;
+  const items=[...(liveData.items||[])];
+  const j=idx+d;
+  if(j<0||j>=items.length)return;
+  [items[idx],items[j]]=[items[j],items[idx]];
+  liveData.items=items;
+  liveRef.update({items,updatedAt:Date.now()}).catch(()=>{});
+  draw();
+}
+
+function vLiveWait(){
+  return'<div class="row"><button onclick="disconnectLive(true)">Salir de la sesión<\/button><\/div>'
+  +'<h1><span>'+esc(liveData?liveData.name:'Sesión en vivo')+'<\/span><span class="live-pill">EN VIVO<\/span><\/h1>'
+  +'<p class="hint">Dirigida por <b>'+esc(liveData?liveData.hostName:'Director')+'<\/b>. Esperando a que añada la primera canción…<\/p>';
+}
+
+function vLiveManage(){
+  const items=(liveData&&liveData.items)||[];
+  const curIdx=liveData?liveData.idx||0:0;
+  return'<div class="row">'
+    +(items.length?'<button class="p" onclick="view=\'song\';draw()">▶ Volver al directo<\/button>':'')
+    +'<button class="d" onclick="cf(this,endLiveSession)">Finalizar sesión<\/button>'
+  +'<\/div>'
+  +'<h1><span>'+esc(liveData?liveData.name:'Sesión en vivo')+'<\/span><span class="live-pill">DIRECTOR<\/span><\/h1>'
+  +'<div class="row">'
+    +'<button class="p" onclick="q=\'\';livePickSource=\'me\';view=\'live_pick\';draw()">+ Añadir de mi lista / públicas<\/button>'
+    +'<button onclick="editing={isNew:true,title:\'\',key:\'\',tags:\'\',text:\'INTRO\\n\\n\\n\'};view=\'live_new_song\';draw()">+ Escribir canción nueva<\/button>'
+  +'<\/div>'
+  +'<h2>Canciones de esta sesión ('+items.length+')<\/h2>'
+  +'<div id="l" style="display:block">'
+  +(items.map((x,i)=>{
+    const effKey=keyOf(x.key||'',x.t||0);
+    return'<div class="row fi">'
+      +'<button class="item" style="flex:1;margin:0;'+(i===curIdx?'border-color:var(--ac);background:rgba(255,157,46,.14)':'')+'" onclick="liveJump('+i+')">'
+        +'<b>'+(i+1)+'. '+esc(x.title)+'</b>'+(i===curIdx?' <span class="tag" style="color:var(--ac);border-color:var(--ac)">SONANDO</span>':'')
+        +'<br><small>Tono: '+esc(effKey||'—')+'</small>'
+      +'</button>'
+      +'<button onclick="liveMoveSong('+i+',-1)">↑</button>'
+      +'<button onclick="liveMoveSong('+i+',1)">↓</button>'
+      +'<button class="d" onclick="liveRemoveSong('+i+')">✖</button>'
+    +'</div>';
+  }).join('')||'<p class="hint">Aún no hay canciones. Añade canciones arriba y aparecerán al instante en los dispositivos conectados.</p>')
+  +'</div>';
+}
+
+function vLivePick(){
+  const poolMe=getPool();
+  const poolAll=buildList(ALLD);
+  const poolGrp=(ctx.t==='g'&&G)?songs:[];
+  const srcList=livePickSource==='all'?poolAll:(livePickSource==='grp'?poolGrp:poolMe);
+  const nq=nz(q).trim().split(/\s+/).filter(Boolean);
+  const filtered=srcList.filter(s=>{
+    if(!nq.length)return true;
+    const h=nz(s.title)+' '+nz(s.tags||'')+' '+lyr(s.text).n;
+    return nq.every(t=>h.includes(t));
+  }).sort((a,b)=>a.title.localeCompare(b.title,'es'));
+
+  return'<div class="row"><button onclick="view=\'live_manage\';draw()">Listo ('+((liveData&&liveData.items)||[]).length+' canciones)<\/button><\/div>'
+  +'<h1>Añadir canciones a la sesión<\/h1>'
+  +'<div class="tabs">'
+    +'<button class="'+(livePickSource==='me'?'on':'')+'" onclick="livePickSource=\'me\';draw()">Mis acordes<\/button>'
+    +'<button class="'+(livePickSource==='all'?'on':'')+'" onclick="livePickSource=\'all\';draw()">Públicas<\/button>'
+    +(poolGrp.length?'<button class="'+(livePickSource==='grp'?'on':'')+'" onclick="livePickSource=\'grp\';draw()">Grupo<\/button>':'')
+  +'</div>'
+  +'<input id="lq" type="search" placeholder="Buscar canción para añadir…" value="'+esc(q)+'">'
+  +'<div id="l">'
+  +filtered.map(s=>{
+    const already=((liveData&&liveData.items)||[]).some(x=>x.id===s.id);
+    return'<button class="item" onclick=\'liveAddSongObj('+JSON.stringify({id:s.id,title:s.title,key:s.key||'',text:s.text}).replace(/'/g,"&#39;")+');draw()\'>'
+      +'<b>'+esc(s.title)+'</b>'+(already?' <span class="tag" style="color:#7cd992">✓ Añadida</span>':'')
+      +'<br><small>Tono: '+esc(s.key||'—')+'</small>'
+    +'</button>';
+  }).join('')
+  +'</div>';
+}
+
+function vLiveNewSong(){
+  const s=editing;
+  return'<h1>Nueva canción para la sesión</h1>'
+  +'<div class="row"><input id="et" placeholder="Título" value="'+esc(s.title)+'"></div>'
+  +'<div class="row"><input id="ek" placeholder="Tono original (ej. G, Am)" value="'+esc(s.key||'')+'"></div>'
+  +'<textarea id="ex" spellcheck="false" placeholder="INTRO\nC G Am F\nPrimera línea de letra">'+esc(s.text)+'</textarea>'
+  +'<div class="row">'
+    +'<button class="p" onclick="commitLiveNewSong()">Añadir a la sesión</button>'
+    +'<button onclick="reformatEdit()">Formatear líneas</button>'
+    +'<button onclick="view=\'live_manage\';draw()">Cancelar</button>'
+  +'</div>';
+}
+
+function commitLiveNewSong(){
+  const t=v('et').trim()||'Sin título',k=v('ek').trim(),x=compactSongText(v('ex'));
+  if(!x.trim())return toast('Escribe la letra o los acordes');
+  const songObj={id:'lv'+Date.now(),title:t,key:k||firstChord(x),tags:'',text:x};
+  liveAddSongObj(songObj);
+  /* También la guardamos en Mis acordes para que no la pierda tras el directo */
+  if(!isDup(getPool(),t,x)){
+    PD.added[songObj.id]=songObj;
+    localStorage.setItem('songs_v2',JSON.stringify(PD));
+    if(me)R('/profiles/'+me+'/added/'+songObj.id,'PUT',songObj).catch(()=>{});
+  }
+  view='live_manage';
+  draw();
 }
 
 const $=id=>document.getElementById(id),v=id=>$(id).value,ea=s=>esc(s).replace(/"/g,'&quot;');
@@ -443,7 +772,7 @@ let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ct
 try{if(me)MG=JSON.parse(localStorage.getItem('ac_groups_'+me)||'{}')}catch(e){}
 const saveMG=()=>{if(me)try{localStorage.setItem('ac_groups_'+me,JSON.stringify(MG))}catch(e){}};
 const NAV_K='ac_nav_v1';
-function saveNav(){try{const v=view==='edit'?(cur?'song':'list'):view;sessionStorage.setItem(NAV_K,JSON.stringify({ctx,view:v,curId:cur?cur.id:null,fid,fIdx,back,st,q,authMode,after}))}catch(e){}}
+function saveNav(){try{if(liveSid)return;const v=view==='edit'?(cur?'song':'list'):view;sessionStorage.setItem(NAV_K,JSON.stringify({ctx,view:v,curId:cur?cur.id:null,fid,fIdx,back,st,q,authMode,after}))}catch(e){}}
 function loadNav(){try{return JSON.parse(sessionStorage.getItem(NAV_K)||'null')}catch(e){return null}}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3800)}
 function err(t){const e=$('er');if(e)e.textContent=t}
@@ -497,6 +826,7 @@ function tab(w){view=w;back='';pickMode=false;fIdx=-1;q='';draw()}
 function setFsMode(on){fsMode=!!on;document.body.classList.toggle('fs-mode',fsMode);if(fsMode){if(document.documentElement.requestFullscreen&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(view==='song')setTimeout(fitSong,30)}
 
 function loadToneForCurrent(){
+  if(liveSid)return;
   st.capo=0;
   if(back==='folder'&&G&&G.folders&&G.folders[fid]){
     const it=(G.folders[fid].items||[])[fIdx];
@@ -523,6 +853,7 @@ function go(w,id,folderIndex){
 }
 
 function folderStep(delta){
+  if(liveSid){liveStep(delta);return}
   if(back!=='folder'||!G||!G.folders||!G.folders[fid])return;
   const items=G.folders[fid].items||[];
   const ni=fIdx+delta;
@@ -533,22 +864,28 @@ function folderStep(delta){
 function pk(id){if(lpLock){lpLock=false;return}if(pickMode)addItem(id);else{back='';fIdx=-1;go('song',id)}}
 function openAuth(mode){authMode=mode;view='auth';draw();setTimeout(()=>{const u=$('au');if(u)u.focus()},30)}
 function draw(){closeCtx();saveNav();if(view==='list'||view==='song'||view==='edit')return drawOld();setFsMode(false);let h='';
-if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='forgot')h=vForgot();else if(view==='account')h=vAccount();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
-$('app').innerHTML=h}
+if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='forgot')h=vForgot();else if(view==='account')h=vAccount();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();else if(view==='newlive')h=vNewLive();else if(view==='live_wait')h=vLiveWait();else if(view==='live_manage')h=vLiveManage();else if(view==='live_pick')h=vLivePick();else if(view==='live_new_song')h=vLiveNewSong();
+$('app').innerHTML=h;
+if(view==='live_pick'){const i=$('lq');if(i)i.oninput=e=>{q=e.target.value;const p=i.selectionStart;draw();const n=$('lq');if(n){n.focus();n.setSelectionRange(p,p)}}}}
 
 function displayUserName(){
   if(!me)return'';
   return userMeta.displayName||me;
 }
 
-function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1><span>Cancionero<\/span>'+syncBadgeHTML()+'<\/h1>'
-+'<div class="row ub">'+(me?'<span><b>'+esc(displayUserName())+'<\/b> <small class="hint">(@'+esc(me)+')<\/small><\/span><div class="row" style="margin:0"><button onclick="view=\'account\';draw()">Cuenta / Vincular<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
-+'<button class="item big" onclick="openAll()"><b>Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button>'
-+'<button class="item big" onclick="openMe()"><b>Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button>'
-+'<button class="item big" onclick="need(\'newgroup\')"><b>Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button>'
-+'<button class="item big" onclick="need(\'join\')"><b>Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'
-+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>'+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')
-+'<h2>Copia de seguridad<\/h2><div class="row"><button onclick="exportBackup()">💾 Exportar copia (.json)<\/button><button onclick="$(\'bkp\').click()">📥 Restaurar copia<\/button><input id="bkp" type="file" accept=".json,application/json" hidden onchange="importBackup(this)"><\/div>'}
+function vMenu(){
+  const activeLives=getVisibleLiveSessions();
+  return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1><span>Cancionero<\/span>'+syncBadgeHTML()+'<\/h1>'
+  +'<div class="row ub">'+(me?'<span><b>'+esc(displayUserName())+'<\/b> <small class="hint">(@'+esc(me)+')<\/small><\/span><div class="row" style="margin:0"><button onclick="view=\'account\';draw()">Cuenta / Vincular<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
+  +(activeLives.length?'<h2>📡 Sesiones en vivo ahora (toca para unirte)<\/h2>'+activeLives.map(([sid,s])=>'<button class="live-card" onclick="connectLiveSession(\''+sid+'\',false)"><b>📡 '+esc(s.name)+'<\/b> <span class="live-pill">EN VIVO<\/span><br><small>Dirige: '+esc(s.hostName||'Director')+' · '+((s.items||[]).length)+' canciones<\/small><\/button>').join(''):'')
+  +'<button class="item big" onclick="view=\'newlive\';draw()"><b>📡 Crear sesión en vivo<\/b><br><small>Crea una lista temporal para hoy y pasa las canciones a todos deslizando el dedo<\/small><\/button>'
+  +'<button class="item big" onclick="openAll()"><b>Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button>'
+  +'<button class="item big" onclick="openMe()"><b>Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button>'
+  +'<button class="item big" onclick="need(\'newgroup\')"><b>Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button>'
+  +'<button class="item big" onclick="need(\'join\')"><b>Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'
+  +(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>'+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')
+  +'<h2>Copia de seguridad<\/h2><div class="row"><button onclick="exportBackup()">💾 Exportar copia (.json)<\/button><button onclick="$(\'bkp\').click()">📥 Restaurar copia<\/button><input id="bkp" type="file" accept=".json,application/json" hidden onchange="importBackup(this)"><\/div>';
+}
 
 function exportBackup(){
   const data={app:'cancionero',version:2,exportedAt:new Date().toISOString(),user:me,personal:PD,groups:MG,tones:songTones,favs:[...favs]};
@@ -900,12 +1237,21 @@ function startPoll(){stopPoll();poll=setInterval(async()=>{if(ctx.t!=='g'||view=
 try{const d=await R('/groups/'+ctx.gid);if(!d||!d.members||!d.members[me]){notice='Ya no estás en ese grupo';delete MG[ctx.gid];saveMG();return toMenu()}const s=JSON.stringify(d);if(s!==Gs){Gs=s;G=d;apply(d,false);if(cur)cur=songs.find(x=>x.id===cur.id)||cur;draw()}}catch(e){}},8000)}
 function cf(b,fn){if(b.dataset.s){fn();return}b.dataset.s=1;const t=b.textContent;b.textContent='Pulsa de nuevo para confirmar';setTimeout(()=>{if(b.isConnected){delete b.dataset.s;b.textContent=t}},3000)}
 
-function vFolders(){const fs=Object.entries(G.folders||{}).sort((a,b)=>b[1].created-a[1].created);return'<div class="row"><input id="fn" placeholder="Nueva carpeta (ej. Domingo 7)"><button class="p" onclick="newFolder()">+ Crear<\/button><\/div><div id="l">'+(fs.map(([i,f])=>'<button class="item" onclick="openF(\''+i+'\')"><b>'+esc(f.name)+'<\/b><br><small>'+(f.items||[]).length+' canciones · por '+esc(f.by)+'<\/small><\/button>').join('')||'<p class="hint">Aún no hay carpetas. Crea una para preparar las canciones de un culto o evento.<\/p>')+'<\/div>'}
+function vFolders(){
+  const fs=Object.entries(G.folders||{}).sort((a,b)=>b[1].created-a[1].created);
+  const groupLives=Object.entries(liveSessionsMap||{}).filter(([sid,s])=>s&&s.gid===ctx.gid);
+  return(groupLives.length?groupLives.map(([sid,s])=>'<button class="live-card" onclick="connectLiveSession(\''+sid+'\',false)"><b>📡 '+esc(s.name)+'<\/b> <span class="live-pill">EN VIVO<\/span><br><small>Toca para seguir el directo de '+esc(s.hostName||'Director')+'<\/small><\/button>').join(''):'')
+  +'<div class="row"><button onclick="view=\'newlive\';draw()">📡 Nueva sesión en vivo independiente<\/button><\/div>'
+  +'<div class="row"><input id="fn" placeholder="Nueva carpeta (ej. Domingo 7)"><button class="p" onclick="newFolder()">+ Crear<\/button><\/div>'
+  +'<div id="l">'+(fs.map(([i,f])=>'<button class="item" onclick="openF(\''+i+'\')"><b>'+esc(f.name)+'<\/b><br><small>'+(f.items||[]).length+' canciones · por '+esc(f.by)+'<\/small><\/button>').join('')||'<p class="hint">Aún no hay carpetas. Crea una para preparar las canciones de un culto o evento.<\/p>')+'<\/div>';
+}
 async function newFolder(){const n=v('fn').trim();if(!n)return toast('Escribe un nombre para la carpeta');const id='f'+Date.now().toString(36),f={name:n,by:me,created:Date.now(),note:'',items:[]};G.folders={...(G.folders||{}),[id]:f};try{await R('/groups/'+ctx.gid+'/folders/'+id,'PUT',f)}catch(e){}openF(id)}
 const canF=f=>f.by===me||G.meta.owner===me;
 
 function vFolder(){const f=(G.folders||{})[fid];if(!f){view='folders';return hdr('f')+vFolders()}const ed=canF(f),it=f.items||[];
-return'<div class="row"><button onclick="view=\'folders\';draw()">Carpetas<\/button>'+(it.length?'<button onclick="printFolder()">🖨️ Imprimir / PDF<\/button>':'')+'<\/div>'
+return'<div class="row"><button onclick="view=\'folders\';draw()">Carpetas<\/button>'
++(it.length?'<button class="p" onclick="startLiveFromFolder(\''+fid+'\')">📡 Iniciar sesión en vivo<\/button>':'')
++(it.length?'<button onclick="printFolder()">🖨️ Imprimir / PDF<\/button>':'')+'<\/div>'
 +(ed?'<div class="row"><input id="fnm" value="'+ea(f.name)+'" onchange="fSet(\'name\',this.value)"><\/div>':'<h1>'+esc(f.name)+'<\/h1>')
 +'<p class="hint">Creada por '+esc(f.by)+(ed?'':' · solo quien la creó puede editarla')+'<\/p>'
 +(ed?'<textarea style="min-height:70px" placeholder="Nota general (ej. Domingo 7, culto de la mañana)" onchange="fSet(\'note\',this.value)">'+esc(f.note||'')+'<\/textarea>':(f.note?'<p>'+esc(f.note)+'<\/p>':''))
@@ -990,6 +1336,7 @@ async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta
 async function boot(){
   BASE.forEach(b=>{b.text=compactSongText(b.text);b.key=b.key||firstChord(b.text)});
   ensureFbAuth().catch(()=>{});
+  watchLiveList().catch(()=>{});
   let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
   let aloc={};try{aloc=JSON.parse(localStorage.getItem('songs_all_v1')||'{}')}catch(e){}ALLD=norm(aloc);
   const params=new URLSearchParams(location.search);
@@ -1037,7 +1384,7 @@ async function boot(){
   await loadMe();
   apply(PD,true);
   if(view==='song'&&nav&&nav.curId){cur=songs.find(x=>x.id===nav.curId)||cur;if(cur)loadToneForCurrent();if(!cur)view='list'}
-  if(view!=='auth'&&view!=='forgot'&&view!=='newgroup'&&view!=='join')draw();
+  if(view!=='auth'&&view!=='forgot'&&view!=='newgroup'&&view!=='join'&&view!=='newlive')draw();
   flushQueue();
 }
 
@@ -1075,11 +1422,35 @@ s.title=nt;save();closeRen();draw();toast('Nombre actualizado')}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeCtx();closeRen();if(fsMode)setFsMode(false)}
   if((e.key==='f'||e.key==='F')&&view==='song'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName))setFsMode(!fsMode);
-  if(view==='song'&&back==='folder'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){
+  if(view==='song'&&(back==='folder'||(liveSid&&liveIsHost))&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){
     if(e.key==='ArrowLeft')folderStep(-1);
     if(e.key==='ArrowRight')folderStep(1);
   }
 });
+
+/* Gestos táctiles (Swipe izquierda / derecha) en Sesión en Vivo para el director */
+function bindLiveSwipe(){
+  const pre=$('sp');
+  if(!pre||!liveSid||!liveIsHost)return;
+  let sx=0,sy=0,stTime=0;
+  pre.ontouchstart=e=>{
+    if(e.touches.length!==1)return;
+    sx=e.touches[0].clientX;
+    sy=e.touches[0].clientY;
+    stTime=Date.now();
+  };
+  pre.ontouchend=e=>{
+    if(!stTime||!e.changedTouches.length)return;
+    const dx=e.changedTouches[0].clientX-sx;
+    const dy=e.changedTouches[0].clientY-sy;
+    const dt=Date.now()-stTime;
+    stTime=0;
+    if(dt<650&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5){
+      if(dx<0)liveStep(1);
+      else liveStep(-1);
+    }
+  };
+}
 
 let lastFit=14,asOn=false,asRaf=0,asLast=0,asPos=0,wl=null;
 const SPD=[6,10,15,22,32,45,62,85];
@@ -1159,6 +1530,43 @@ if(view==='list'){
 }
 else if(view==='song'){
   const s=cur,sh=shift();
+  if(liveSid&&liveData){
+    const items=liveData.items||[];
+    const idx=liveData.idx||0;
+    const it=items[idx]||{};
+    const hasPrev=liveIsHost&&idx>0;
+    const hasNext=liveIsHost&&idx<items.length-1;
+    const navBtns=liveIsHost?'<button type="button" '+(hasPrev?'':'disabled')+' onclick="liveStep(-1)">‹ Ant.</button><button type="button" '+(hasNext?'':'disabled')+' onclick="liveStep(1)">Sig. ›</button>':'';
+    a.innerHTML='<div class="fs-bar"><b>'+esc(s.title)+'</b><div class="fs-nav">'+navBtns+'<button type="button" onclick="setFsMode(false)">✕ Salir</button></div></div>'
+      +'<div class="row no-fs">'
+        +(liveIsHost
+          ?'<button type="button" onclick="view=\'live_manage\';draw()">📋 Lista / + Añadir</button>'
+           +navBtns
+           +'<button type="button" onclick="setFsMode(true)">⛶</button>'
+           +'<button class="d" onclick="cf(this,endLiveSession)">Finalizar</button>'
+          :'<button type="button" onclick="disconnectLive(true)">Salir del directo</button>'
+           +'<button type="button" onclick="setFsMode(true)">⛶ Pantalla completa</button>')
+      +'</div>'
+      +'<h1 class="no-fs"><span>'+esc(s.title)+'</span><span class="live-pill">EN VIVO '+(idx+1)+'/'+items.length+'</span></h1>'
+      +'<p class="hint no-fs">'+esc(liveData.name)+' · Dirige: <b>'+esc(liveData.hostName||'Director')+'</b>'+(liveIsHost?' · <i>Desliza izquierda/derecha para pasar</i>':'')+(it.note?' · <span style="color:var(--ac)">'+esc(it.note)+'</span>':'')+'</p>'
+      +'<div class="ctl no-fs">'
+        +(liveIsHost?'<div class="grp"><span class="lab">Tono</span><button type="button" onclick="ch(\'t\',-1)">−</button><b>'+(st.t>0?'+':'')+st.t+'</b><button type="button" onclick="ch(\'t\',1)">+</button></div>':'')
+        +'<div class="grp"><span class="lab">Cejilla</span><button type="button" onclick="ch(\'capo\',-1)">−</button><b class="capo-v">'+(st.capo?'tr. '+st.capo:'sin')+'</b><button type="button" onclick="ch(\'capo\',1)">+</button></div>'
+        +'<div class="txt-grp">'
+          +'<button type="button" onclick="fs(-1)">A−</button>'
+          +'<button type="button" onclick="fs(1)">A+</button>'
+          +'<button type="button" onclick="st.auto=true;draw()">Ajustar</button>'
+          +'<button type="button" onclick="st.flat=!st.flat;draw()">'+(st.flat?'♭':'♯')+'</button>'
+          +'<button type="button" class="'+(st.solfeo?'on':'')+'" onclick="toggleSolfeo()">'+(st.solfeo?'Do-Re-Mi':'C-D-E')+'</button>'
+        +'</div>'
+        +'<div class="hint">Tono: <b>'+esc(keyOf(s.key||'',st.t))+'</b>'+(st.capo?' · Formas de <b>'+esc(keyOf(s.key||'',sh))+'</b> (cejilla '+st.capo+')':'')+'</div>'
+      +'</div>'
+      +'<pre id="sp" style="font-size:'+(st.auto!==false?lastFit:st.fs)+'px">'+renderText(s.text)+'</pre>'+asBar();
+    fitSong();
+    bindLiveSwipe();
+    return;
+  }
+
   const inFolder=back==='folder'&&G&&G.folders&&G.folders[fid];
   const fItems=inFolder?(G.folders[fid].items||[]):[];
   const hasPrev=inFolder&&fIdx>0;
@@ -1207,6 +1615,7 @@ a.innerHTML='<h1>'+(s.isNew?'Nueva canción':'Editar')+'</h1>'
 
 function persistTone(){
   if(!cur)return;
+  if(liveSid&&liveIsHost){liveSyncTone(st.t);return}
   if(back==='folder'&&G&&G.folders&&G.folders[fid]&&G.folders[fid].items[fIdx]){
     G.folders[fid].items[fIdx].t=st.t;
     sf();
@@ -1219,6 +1628,7 @@ function ch(k,d){
   if(k==='capo'){
     st.capo=Math.min(11,Math.max(0,st.capo+d));
   }else{
+    if(liveSid&&!liveIsHost)return;
     st.t=st.t+d;
     persistTone();
   }
