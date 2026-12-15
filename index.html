@@ -7,6 +7,9 @@
 <meta name="theme-color" content="#0a0a0a">
 <meta name="claude:search" content="Cancionero de acordes para una iglesia. Permite buscar canciones, subir o bajar el tono, usar cejilla para guitarra y editar los acordes, que se guardan en el dispositivo. Parecido a una app de cifrados o tablaturas.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#0a0a0a;--card:#151515;--tx:#f3efe7;--mu:#9b948a;--ac:#ff9d2e;--bd:#2b2b2b;--ch:#ffb347;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
@@ -413,11 +416,11 @@ window.addEventListener('online',()=>{updateSyncBadge();flushQueue()});
 window.addEventListener('offline',updateSyncBadge);
 
 async function ensureFbApp(){
+  if(typeof firebase==='undefined')return false;
   if(firebase.apps&&firebase.apps.length)return true;
   const cfg=await R('/_config/apiKey').catch(()=>null);
   if(cfg&&cfg!==fbApiKey){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}
   if(!fbApiKey)return false;
-  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
   if(!firebase.apps.length){
     firebase.initializeApp({
       apiKey:fbApiKey,
@@ -432,8 +435,7 @@ async function ensureFbApp(){
 async function ensureFbAuth(){
   if(fbAuthObj)return fbAuthObj;
   const ok=await ensureFbApp();
-  if(!ok)return null;
-  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+  if(!ok||!firebase.auth)return null;
   fbAuthObj=firebase.auth();
   fbAuthObj.languageCode='es';
   fbAuthObj.onIdTokenChanged(async u=>{
@@ -448,8 +450,7 @@ async function ensureFbAuth(){
 async function ensureFbDb(){
   if(fbDbObj)return fbDbObj;
   const ok=await ensureFbApp();
-  if(!ok)return null;
-  await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
+  if(!ok||!firebase.database)return null;
   fbDbObj=firebase.database();
   return fbDbObj;
 }
