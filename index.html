@@ -349,7 +349,7 @@ function formatSongText(raw){
   return out.join('\n');
 }
 
-/* Firebase RTDB + Firebase Auth SDK (Google, Correo, Teléfono) */
+/* Firebase RTDB + Firebase Auth SDK (Google y Correo) */
 const DB='https://acordes-77dfc-default-rtdb.europe-west1.firebasedatabase.app';
 const Q_KEY='ac_sync_q_v1';
 let syncQ=[];
@@ -437,7 +437,6 @@ const LC=new Map(),nz=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const gk=n=>nz(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const tKey=t=>nz(t).replace(/[^a-z0-9]+/g,' ').trim();
 const xKey=t=>nz(t).replace(/\s+/g,' ').trim();
-const normPhone=p=>(p||'').replace(/[^\d+]/g,'');
 function isDup(list,title,text,skipId){const tk=tKey(title),xk=xKey(text);return list.some(s=>s.id!==skipId&&((tk&&tKey(s.title)===tk)||(xk.length>25&&xKey(s.text)===xk)))}
 function dedup(list){const seenT=new Set(),seenX=new Set(),out=[];for(const s of list){const tk=tKey(s.title),xk=xKey(s.text);if((tk&&seenT.has(tk))||(xk.length>25&&seenX.has(xk)))continue;if(tk)seenT.add(tk);if(xk.length>25)seenX.add(xk);out.push(s)}return out}
 let me=localStorage.getItem('ac_user')||sessionStorage.getItem('ac_user')||'',ctx={t:'me'},G=null,Gs='',PD=null,ALLD=null,ALLs='',P={edits:{},added:{},deleted:{}},MG={},PUB=null,fid=null,back='',pickMode=false,notice='',poll=null,after='',authMode='login';
@@ -589,9 +588,8 @@ function vAuth(){
   +(reg
     ?'<div class="row"><input id="au" placeholder="Nombre de usuario (ej. gabriel)" autocapitalize="none" required><\/div>'
      +'<div class="row"><input id="aem" type="email" placeholder="Correo electrónico (para recuperar contraseña)" autocomplete="email" required><\/div>'
-     +'<div class="row"><input id="aph" type="tel" placeholder="Teléfono con prefijo (opcional, ej. +34600112233)" autocomplete="tel"><\/div>'
      +'<div class="row"><input id="ap" type="password" placeholder="Contraseña (mín. 6 caracteres)" autocomplete="new-password" required><\/div>'
-    :'<div class="row"><input id="au" placeholder="Correo electrónico, usuario o teléfono" autocapitalize="none" autocomplete="username" required><\/div>'
+    :'<div class="row"><input id="au" placeholder="Correo electrónico o usuario" autocapitalize="none" autocomplete="username" required><\/div>'
      +'<div class="row"><input id="ap" type="password" placeholder="Contraseña" autocomplete="current-password" required><\/div>')
   +'<label class="row" style="cursor:pointer;user-select:none"><input id="rem" type="checkbox" checked><span>Recordar sesión en este dispositivo<\/span><\/label>'
   +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
@@ -606,9 +604,9 @@ function vAuth(){
 function vForgot(){
   return'<div class="row"><button type="button" onclick="openAuth(\'login\')">Volver<\/button><\/div>'
   +'<h1>Recuperar contraseña<\/h1>'
-  +'<p class="hint">Introduce tu correo electrónico, nombre de usuario o teléfono vinculado y te enviaremos un enlace para restablecer tu contraseña.<\/p>'
+  +'<p class="hint">Introduce tu correo electrónico o nombre de usuario y te enviaremos un enlace para restablecer tu contraseña.<\/p>'
   +'<form onsubmit="event.preventDefault();sendPasswordReset()">'
-  +'<div class="row"><input id="fident" placeholder="Correo, usuario o teléfono" autocapitalize="none" required><\/div>'
+  +'<div class="row"><input id="fident" placeholder="Correo o usuario" autocapitalize="none" required><\/div>'
   +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
   +'<button type="submit" class="p">Enviar enlace de recuperación<\/button>'
   +'<\/form>';
@@ -616,7 +614,7 @@ function vForgot(){
 
 async function sendPasswordReset(){
   const raw=v('fident').trim();
-  if(!raw)return err('Escribe tu correo, usuario o teléfono');
+  if(!raw)return err('Escribe tu correo o usuario');
   err('');
   try{
     let targetEmail='';
@@ -625,18 +623,7 @@ async function sendPasswordReset(){
     }else{
       const key=gk(raw);
       const u=key?await R('/users/'+key).catch(()=>null):null;
-      if(u&&u.email){
-        targetEmail=u.email;
-      }else{
-        const ph=normPhone(raw);
-        if(ph.length>=6){
-          const mappedUser=await R('/phoneIndex/'+encodeURIComponent(ph)).catch(()=>null);
-          if(mappedUser){
-            const u2=await R('/users/'+mappedUser).catch(()=>null);
-            if(u2&&u2.email)targetEmail=u2.email;
-          }
-        }
-      }
+      if(u&&u.email)targetEmail=u.email;
     }
     if(!targetEmail){
       return err('No encontramos un correo vinculado a esa cuenta. Si entrabas con Google, pulsa «Continuar con Google».');
@@ -661,7 +648,6 @@ function vAccount(){
     +'<div><b>Nombre visible:</b> '+esc(displayUserName())+'</div>'
     +'<div style="margin-top:4px"><b>ID de usuario:</b> @'+esc(me)+'</div>'
     +'<div style="margin-top:4px"><b>Correo vinculado:</b> '+(userMeta.email?esc(userMeta.email):'<span class="hint">Ninguno (añádelo abajo para poder recuperar contraseña)</span>')+'</div>'
-    +'<div style="margin-top:4px"><b>Teléfono vinculado:</b> '+(userMeta.phone?esc(userMeta.phone):'<span class="hint">Ninguno</span>')+'</div>'
     +'<div style="margin-top:4px"><b>Google:</b> '+(hasGoogle?'✓ Vinculado ('+esc(userMeta.googleEmail)+')':'<span class="hint">No vinculado</span>')+'</div>'
   +'</div>'
   +'<h2>Nombre de usuario<\/h2>'
@@ -670,13 +656,12 @@ function vAccount(){
   +'<\/form>'
   +'<h2>Vincular Google<\/h2>'
   +'<button type="button" class="gbtn" onclick="linkGoogleAccount()">'+GOOGLE_SVG+'<span>'+(hasGoogle?'Cambiar cuenta de Google vinculada':'Vincular mi cuenta de Google')+'<\/span><\/button>'
-  +'<h2>Vincular o actualizar correo y teléfono<\/h2>'
-  +'<form onsubmit="event.preventDefault();saveContactLinks()">'
-    +'<div class="row"><input id="lem" type="email" placeholder="Correo electrónico" value="'+ea(userMeta.email||'')+'"><\/div>'
-    +'<div class="row"><input id="lph" type="tel" placeholder="Teléfono con prefijo (ej. +34600112233)" value="'+ea(userMeta.phone||'')+'"><\/div>'
+  +'<h2>Vincular o actualizar correo<\/h2>'
+  +'<form onsubmit="event.preventDefault();saveEmailLink()">'
+    +'<div class="row"><input id="lem" type="email" placeholder="Correo electrónico" value="'+ea(userMeta.email||'')+'" required><\/div>'
     +'<div class="row"><input id="lpw" type="password" placeholder="Contraseña actual (necesaria si añades/cambias correo)"><\/div>'
     +'<p class="hint" id="er" style="color:#ff6b5e"><\/p>'
-    +'<button type="submit" class="p">Guardar datos de recuperación<\/button>'
+    +'<button type="submit" class="p">Guardar correo de recuperación<\/button>'
   +'<\/form>'
   +'<h2>Cambiar contraseña<\/h2>'
   +'<form onsubmit="event.preventDefault();changeUserPw()">'
@@ -728,17 +713,12 @@ async function linkGoogleAccount(){
   }
 }
 
-async function saveContactLinks(){
-  const em=v('lem').trim().toLowerCase(),ph=normPhone(v('lph').trim()),pw=v('lpw');
+async function saveEmailLink(){
+  const em=v('lem').trim().toLowerCase(),pw=v('lpw');
   err('');
+  if(!em||!em.includes('@'))return err('Introduce un correo electrónico válido');
   try{
-    const patch={};
-    if(ph!==(userMeta.phone||'')){
-      if(userMeta.phone)await R('/phoneIndex/'+encodeURIComponent(userMeta.phone),'DELETE').catch(()=>{});
-      if(ph)await R('/phoneIndex/'+encodeURIComponent(ph),'PUT',me).catch(()=>{});
-      patch.phone=ph;
-    }
-    if(em&&em!==(userMeta.email||'')){
+    if(em!==(userMeta.email||'')){
       const fa=await ensureFbAuth();
       if(fa){
         if(!fa.currentUser){
@@ -752,13 +732,10 @@ async function saveContactLinks(){
         }
       }
       await R('/emailIndex/'+gk(em),'PUT',me).catch(()=>{});
-      patch.email=em;
-    }
-    if(Object.keys(patch).length){
-      await R('/users/'+me,'PATCH',patch);
-      userMeta={...userMeta,...patch};
+      await R('/users/'+me,'PATCH',{email:em});
+      userMeta={...userMeta,email:em};
       draw();
-      toast('Datos vinculados correctamente');
+      toast('Correo vinculado correctamente');
     }else{
       toast('No hay cambios que guardar');
     }
@@ -833,7 +810,6 @@ async function auth(reg){
     if(reg){
       const u=gk(rawIdent);
       const em=v('aem').trim().toLowerCase();
-      const ph=normPhone(v('aph').trim());
       if(!/^[a-z0-9_-]{3,24}$/.test(u))return err('Usuario: 3 a 24 caracteres (letras sin tildes, números, _ o -)');
       if(!em||!em.includes('@'))return err('Introduce un correo electrónico válido');
       if(p.length<6)return err('La contraseña necesita al menos 6 caracteres');
@@ -843,10 +819,9 @@ async function auth(reg){
         await fa.createUserWithEmailAndPassword(em,p);
       }
       const salt=rs();
-      const userObj={salt,hash:await hp(p,salt),displayName:rawIdent,email:em,phone:ph||'',created:Date.now()};
+      const userObj={salt,hash:await hp(p,salt),displayName:rawIdent,email:em,created:Date.now()};
       await R('/users/'+u,'PUT',userObj);
       await R('/emailIndex/'+gk(em),'PUT',u).catch(()=>{});
-      if(ph.length>=6)await R('/phoneIndex/'+encodeURIComponent(ph),'PUT',u).catch(()=>{});
       me=u;
     }else{
       let u='',d=null,emailForFb='';
@@ -860,16 +835,6 @@ async function auth(reg){
         if(d){
           u=cand;
           emailForFb=d.email||'';
-        }else{
-          const ph=normPhone(rawIdent);
-          if(ph.length>=6){
-            const mapped=await R('/phoneIndex/'+encodeURIComponent(ph)).catch(()=>null);
-            if(mapped){
-              u=mapped;
-              d=await R('/users/'+u).catch(()=>null);
-              emailForFb=d?d.email||'':'';
-            }
-          }
         }
       }
       let ok=false;
