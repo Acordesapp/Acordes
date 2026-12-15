@@ -406,10 +406,8 @@ window.addEventListener('offline',updateSyncBadge);
 
 async function ensureFbAuth(){
   if(fbAuthObj)return fbAuthObj;
-  if(!fbApiKey){
-    const cfg=await R('/_config/apiKey').catch(()=>null);
-    if(cfg){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}
-  }
+  const cfg=await R('/_config/apiKey').catch(()=>null);
+  if(cfg&&cfg!==fbApiKey){fbApiKey=cfg;localStorage.setItem('ac_fb_apikey',cfg)}
   if(!fbApiKey)return null;
   await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
   await lib('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
@@ -541,11 +539,11 @@ $('app').innerHTML=h}
 
 function displayUserName(){
   if(!me)return'';
-  return userMeta.displayName||userMeta.email||me;
+  return userMeta.displayName||me;
 }
 
 function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1><span>Cancionero<\/span>'+syncBadgeHTML()+'<\/h1>'
-+'<div class="row ub">'+(me?'<span><b>'+esc(displayUserName())+'<\/b>'+(userMeta.email?' <small class="hint">('+esc(userMeta.email)+')</small>':'')+'<\/span><div class="row" style="margin:0"><button onclick="view=\'account\';draw()">Cuenta / Vincular<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
++'<div class="row ub">'+(me?'<span><b>'+esc(displayUserName())+'<\/b> <small class="hint">(@'+esc(me)+')<\/small><\/span><div class="row" style="margin:0"><button onclick="view=\'account\';draw()">Cuenta / Vincular<\/button><button onclick="logout()">Salir<\/button><\/div>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div>'
 +'<button class="item big" onclick="openAll()"><b>Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button>'
 +'<button class="item big" onclick="openMe()"><b>Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button>'
 +'<button class="item big" onclick="need(\'newgroup\')"><b>Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button>'
@@ -660,11 +658,16 @@ function vAccount(){
   return'<div class="row"><button type="button" onclick="view=\'menu\';draw()">Volver<\/button><\/div>'
   +'<h1>Cuenta y métodos de acceso<\/h1>'
   +'<div class="card-box">'
-    +'<div><b>Usuario:</b> '+esc(displayUserName())+'</div>'
+    +'<div><b>Nombre visible:</b> '+esc(displayUserName())+'</div>'
+    +'<div style="margin-top:4px"><b>ID de usuario:</b> @'+esc(me)+'</div>'
     +'<div style="margin-top:4px"><b>Correo vinculado:</b> '+(userMeta.email?esc(userMeta.email):'<span class="hint">Ninguno (añádelo abajo para poder recuperar contraseña)</span>')+'</div>'
     +'<div style="margin-top:4px"><b>Teléfono vinculado:</b> '+(userMeta.phone?esc(userMeta.phone):'<span class="hint">Ninguno</span>')+'</div>'
     +'<div style="margin-top:4px"><b>Google:</b> '+(hasGoogle?'✓ Vinculado ('+esc(userMeta.googleEmail)+')':'<span class="hint">No vinculado</span>')+'</div>'
   +'</div>'
+  +'<h2>Nombre de usuario<\/h2>'
+  +'<form onsubmit="event.preventDefault();saveDisplayName()">'
+    +'<div class="row"><input id="dname" placeholder="Tu nombre de usuario" value="'+ea(userMeta.displayName||me)+'" required><button type="submit">Guardar nombre<\/button><\/div>'
+  +'<\/form>'
   +'<h2>Vincular Google<\/h2>'
   +'<button type="button" class="gbtn" onclick="linkGoogleAccount()">'+GOOGLE_SVG+'<span>'+(hasGoogle?'Cambiar cuenta de Google vinculada':'Vincular mi cuenta de Google')+'<\/span><\/button>'
   +'<h2>Vincular o actualizar correo y teléfono<\/h2>'
@@ -681,6 +684,17 @@ function vAccount(){
     +'<div class="row"><input id="npw" type="password" placeholder="Nueva contraseña (mín. 6 caracteres)" required><\/div>'
     +'<button type="submit">Actualizar contraseña<\/button>'
   +'<\/form>';
+}
+
+async function saveDisplayName(){
+  const dn=v('dname').trim();
+  if(!dn)return toast('Escribe un nombre');
+  try{
+    await R('/users/'+me,'PATCH',{displayName:dn});
+    userMeta.displayName=dn;
+    draw();
+    toast('Nombre actualizado');
+  }catch(e){toast('No se pudo guardar el nombre')}
 }
 
 async function linkGoogleAccount(){
@@ -829,7 +843,7 @@ async function auth(reg){
         await fa.createUserWithEmailAndPassword(em,p);
       }
       const salt=rs();
-      const userObj={salt,hash:await hp(p,salt),email:em,phone:ph||'',created:Date.now()};
+      const userObj={salt,hash:await hp(p,salt),displayName:rawIdent,email:em,phone:ph||'',created:Date.now()};
       await R('/users/'+u,'PUT',userObj);
       await R('/emailIndex/'+gk(em),'PUT',u).catch(()=>{});
       if(ph.length>=6)await R('/phoneIndex/'+encodeURIComponent(ph),'PUT',u).catch(()=>{});
@@ -1010,6 +1024,7 @@ async function delGroup(){if(G.meta.owner!==me)return;const gid=ctx.gid,m=G.meta
 
 async function boot(){
   BASE.forEach(b=>{b.text=compactSongText(b.text);b.key=b.key||firstChord(b.text)});
+  ensureFbAuth().catch(()=>{});
   let loc={};try{loc=JSON.parse(localStorage.getItem('songs_v2')||'{}')}catch(e){}PD=norm(loc);
   let aloc={};try{aloc=JSON.parse(localStorage.getItem('songs_all_v1')||'{}')}catch(e){}ALLD=norm(aloc);
   const params=new URLSearchParams(location.search);
