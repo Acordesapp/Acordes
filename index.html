@@ -11,49 +11,87 @@
 :root{color-scheme:dark;--bg:#0a0a0a;--card:#151515;--tx:#f3efe7;--mu:#9b948a;--ac:#ff9d2e;--bd:#2b2b2b;--ch:#ffb347;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0a0a;--card:#151515;--tx:#f3efe7;--mu:#9b948a;--ac:#ff9d2e;--bd:#2b2b2b;--ch:#ffb347}}
 :root[data-theme="dark"]{--bg:#0a0a0a;--card:#151515;--tx:#f3efe7;--mu:#9b948a;--ac:#ff9d2e;--bd:#2b2b2b;--ch:#ffb347}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,sans-serif}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:640px;margin:0 auto;padding:14px}
-h1{font-size:22px;margin:4px 0 12px}
-input,textarea,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit}
+h1{font-size:21px;font-weight:600;letter-spacing:0;color:var(--tx);padding-bottom:10px;border-bottom:1px solid var(--bd);margin:6px 0 14px}
+h1 small{font-size:13px;font-weight:400;color:var(--mu)}
+h2{font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.8px;color:var(--mu);margin:18px 0 6px}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font:inherit}
 input[type="checkbox"]{width:auto;accent-color:var(--ac);transform:scale(1.15);cursor:pointer}
 textarea{font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:50vh;white-space:pre;overflow:auto;line-height:1.45}
-button{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
+button{padding:10px 14px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer;min-height:44px;transition:transform .12s,border-color .12s}
+button:active{transform:scale(.97);border-color:var(--ac)}
 button.p{background:var(--ac);color:#111;font-weight:700;border-color:var(--ac)}
 button.d{color:#e05244}
+input:focus,textarea:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(255,157,46,.22)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
-.item{display:block;width:100%;text-align:left;margin:8px 0;padding:13px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.item{display:block;width:100%;text-align:left;margin:8px 0;padding:13px;background:var(--card);border-left:3px solid var(--ac);border-radius:8px;font-weight:400;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.item b{font-weight:600}
 .item small{color:var(--mu)}
-.ctl{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin:10px 0}
-.ctl .row{margin:4px 0;justify-content:space-between}
-.ctl b{min-width:52px;text-align:center;display:inline-block}
-.lab{color:var(--mu);font-size:13px}
-pre{overflow-x:auto;font:14px/1.45 ui-monospace,Menlo,monospace;margin:12px 0;white-space:pre}
+button.item small.sn{display:block;color:var(--mu);font-style:italic;margin-top:2px}
+button.big{padding:16px 18px;font-size:16px}
+
+/* Panel de controles compacto */
+.ctl{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.ctl .grp{display:inline-flex;align-items:center;gap:6px;background:#101010;border:1px solid var(--bd);border-radius:8px;padding:3px 6px}
+.ctl .grp button{min-height:34px;min-width:34px;padding:4px 9px;font-size:15px}
+.ctl .grp b{min-width:26px;text-align:center;display:inline-block;color:var(--ac);font-size:14px}
+.ctl .grp b.capo-v{min-width:44px}
+.ctl .txt-grp{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ctl .txt-grp button{min-height:34px;padding:4px 10px;font-size:14px}
+.ctl .hint{flex-basis:100%;margin:0}
+.lab{color:var(--mu);font-size:13px;padding-left:2px}
+
+pre#sp{overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,monospace;margin:10px 0;white-space:pre;background:#101010;border:1px solid var(--bd);border-radius:10px;padding:14px}
 .c{color:var(--ch);font-weight:700}
 .hint{color:var(--mu);font-size:13px}
-h1{color:var(--ac);letter-spacing:.4px}
-button{transition:transform .12s,border-color .12s}
-button:active{transform:scale(.97);border-color:var(--ac)}
-input:focus,textarea:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(255,157,46,.22)}
-button.item{border-left:4px solid var(--ac);background:linear-gradient(90deg,#1f1708,var(--card) 60%)}
-button.item small{color:var(--ac)}
-.ctl{background:#101010;border-color:#3a2a12}
-.ctl b{color:var(--ac)}
-button.item small.sn{display:block;color:var(--mu);font-style:italic;margin-top:2px}
-pre{background:#101010;border:1px solid var(--bd);border-radius:12px;padding:14px}
-button{min-height:44px}
 #l{display:grid;grid-template-columns:1fr;gap:0 12px}
-@media(max-width:380px){main{padding:10px}h1{font-size:20px}button{padding:9px 11px}}
-@media(min-width:700px){main{max-width:920px;padding:24px}h1{font-size:30px}#l{grid-template-columns:1fr 1fr}.ctl{display:flex;flex-wrap:wrap;gap:6px 24px;padding:12px 16px}.ctl .row{flex:1 1 240px}.ctl .hint{flex-basis:100%}textarea{min-height:58vh}}
-@media(min-width:1100px){main{max-width:1200px;padding:32px 40px}#l{grid-template-columns:repeat(3,1fr)}pre{padding:24px 28px}textarea{min-height:64vh}button:hover{border-color:var(--ac)}}
-h2{font-size:16px;color:var(--ac);margin:18px 0 6px}
+
+/* Barra flotante inferior compacta tipo píldora */
+#asb{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:20;display:inline-flex;gap:8px;align-items:center;width:max-content;max-width:calc(100vw - 20px);padding:6px 8px;background:rgba(18,18,18,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #3a2a12;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.75)}
+#asb button{min-height:34px;padding:5px 12px;border-radius:999px;font-size:14px}
+#asb .asv{display:inline-flex;align-items:center;gap:4px}
+#asb .asv button{min-width:32px;padding:4px 8px}
+#asb b{min-width:18px;text-align:center;color:var(--ac);font-size:14px}
+
+/* Modo pantalla completa para la canción */
+body.fs-mode main{max-width:100%;padding:8px 10px}
+body.fs-mode .no-fs{display:none!important}
+body.fs-mode .fs-bar{display:flex!important}
+body.fs-mode pre#sp{margin:4px 0;padding:10px 8px;border:none;background:transparent;border-radius:0}
+.fs-bar{display:none;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 6px;border-bottom:1px solid var(--bd);margin-bottom:4px}
+.fs-bar b{font-size:15px;color:var(--ac);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-bar button{min-height:34px;padding:4px 10px;font-size:13px}
+
+@media(max-width:600px){
+  main{padding:12px}
+  h1{font-size:19px}
+  .row{gap:6px}
+  pre#sp{padding:10px 8px;margin:8px 0;border-radius:8px}
+  textarea{font-size:16px}
+  .ctl{padding:8px 10px;gap:6px 8px}
+  #asb .lab{display:none}
+}
+@media(min-width:700px){
+  main{max-width:920px;padding:24px}
+  h1{font-size:28px}
+  #l{grid-template-columns:1fr 1fr}
+  textarea{min-height:58vh}
+}
+@media(min-width:1100px){
+  main{max-width:1200px;padding:32px 40px}
+  #l{grid-template-columns:repeat(3,1fr)}
+  pre#sp{padding:24px 28px}
+  textarea{min-height:64vh}
+  button:hover{border-color:var(--ac)}
+}
 .row input:not([type="checkbox"]){flex:1;min-width:0}
-.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:10px 4px}.tabs .on{background:var(--ac);color:#111;border-color:var(--ac);font-weight:700}
-button.big{padding:18px;font-size:17px}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:10px 4px}.tabs .on{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
 .fi{margin:8px 0}.fi>input{margin-bottom:6px}.fn{font-style:italic;color:var(--ac);margin:4px 0}
 .ub{justify-content:space-between}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ac);color:#111;padding:10px 16px;border-radius:20px;font-weight:700;display:none;z-index:20;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(62px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ac);color:#111;padding:10px 16px;border-radius:20px;font-weight:700;display:none;z-index:25;max-width:90vw;text-align:center}
 #ctxbg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
 #ctxm{position:fixed;min-width:230px;max-width:90vw;background:#181818;border:1px solid #3a2a12;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.75);padding:6px;z-index:31;display:none}
 #ctxm .ctxh{padding:6px 12px 8px;font-size:12px;color:var(--mu);border-bottom:1px solid var(--bd);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -64,25 +102,7 @@ button.big{padding:18px;font-size:17px}
 #renbg{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:40;display:none;align-items:center;justify-content:center;padding:16px}
 #renbox{width:100%;max-width:420px;background:var(--card);border:1px solid #3a2a12;border-radius:14px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.8)}
 #renbox h2{margin:0 0 10px}
-html{-webkit-text-size-adjust:100%}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-h1{font-size:21px;font-weight:600;letter-spacing:0;color:var(--tx);padding-bottom:10px;border-bottom:1px solid var(--bd);margin:6px 0 14px}
-h1 small{font-size:13px;font-weight:400;color:var(--mu)}
-h2{font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.8px;color:var(--mu)}
-button,input,select,textarea{border-radius:8px}
-button.item{background:var(--card);border-left:3px solid var(--ac);border-radius:8px;font-weight:400}
-button.item b{font-weight:600}
-button.item small{color:var(--mu)}
-button.big{padding:16px 18px;font-size:16px}
-.ctl{background:var(--card);border-color:var(--bd);border-radius:10px}
-.tabs .on{font-weight:600}
-pre#sp{overflow-x:auto;line-height:1.5}
-#asb{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(10,10,10,.96);border-top:1px solid var(--bd)}
-#asb .asv{display:flex;align-items:center;gap:8px}
-#asb b{min-width:22px;text-align:center;color:var(--ac)}
-@media(max-width:600px){main{padding:12px}h1{font-size:19px}.row{gap:6px}pre#sp{padding:10px 8px;margin:8px 0;border-radius:8px}textarea{font-size:16px}.ctl{padding:8px}#asb .lab{display:none}}
 </style>
-
 </head>
 <body>
 <main id="app"></main>
@@ -109,7 +129,7 @@ const RA=new RegExp('^([A-G])([#b]?)('+SUF+')$'),RS=new RegExp('^(do|re|mi|fa|so
 const SEC=/^(?:intro(?:ducci[oó]n)?|final|interludio|puente|coro|pre-?co(?:ro)?|estribillo|verso|estrofa|outro|coda|hombres|mujeres)(?:\s*\([^)]*\))?$/i;
 const LAB=/^\s*(?:intro(?:ducci[oó]n)?|final|interludio|puente|coro|pre-?co(?:ro)?|estribillo|verso|estrofa|outro|coda)\s*[:.]?\s*/i;
 const IGN=/^(?:[-|\/\\.:…]+|\(?[xX]?\d+[xX]?\)?|\([A-Ga-g][#b]?\))$/;
-let songs=[],cur=null,st={t:0,capo:0,fs:14,flat:false,auto:true,sp:3},q='',view='list',editing=null;
+let songs=[],cur=null,st={t:0,capo:0,fs:14,flat:false,auto:true,sp:3},q='',view='list',editing=null,fsMode=false;
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 function pn(s){let m=RA.exec(s);if(m)return{sp:0,r:m[1],a:m[2],suf:m[3]};m=RS.exec(s);if(m)return{sp:1,r:m[1],a:m[2],suf:m[3]};return null}
 function pb(s){let m=/^([A-G])([#b]?)$/.exec(s);if(m)return{sp:0,r:m[1],a:m[2],suf:''};m=/^(do|re|mi|fa|sol|la|si)([#b]?)$/i.exec(s);return m?{sp:1,r:m[1],a:m[2],suf:''}:null}
@@ -183,10 +203,11 @@ if(ctx.t==='all')return'<div class="row"><button onclick="toMenu()">Menú<\/butt
 if(ctx.t==='me')return'<div class="row"><button onclick="toMenu()">Menú<\/button><\/div><h1>Mis acordes<\/h1><p class="hint">'+esc(ctxLabel())+'<\/p>';
 return'<div class="row"><button onclick="toMenu()">Menú<\/button><\/div><h1>'+esc(G.meta.name)+' <small>'+(G.meta.pub?'(público)':'(privado)')+'<\/small><\/h1><div class="tabs">'+[['f','Carpetas','folders'],['s','Canciones','list'],['m','Miembros','members']].map(x=>'<button class="'+(x[0]===t?'on':'')+'" onclick="tab(\''+x[2]+'\')">'+x[1]+'<\/button>').join('')+'<\/div>'}
 function tab(w){view=w;back='';pickMode=false;q='';draw()}
-function go(w,id){asStop();closeCtx();if(w==='list'&&back){w=back;back=''}view=w;if(w==='song'&&id!=null){cur=songs.find(x=>x.id===id)||cur;st.t=0;st.capo=0}draw();scrollTo(0,0)}
+function setFsMode(on){fsMode=!!on;document.body.classList.toggle('fs-mode',fsMode);if(fsMode){if(document.documentElement.requestFullscreen&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(view==='song')setTimeout(fitSong,30)}
+function go(w,id){asStop();setFsMode(false);closeCtx();if(w==='list'&&back){w=back;back=''}view=w;if(w==='song'&&id!=null){cur=songs.find(x=>x.id===id)||cur;st.t=0;st.capo=0}draw();scrollTo(0,0)}
 function pk(id){if(lpLock){lpLock=false;return}if(pickMode)addItem(id);else go('song',id)}
 function openAuth(mode){authMode=mode;view='auth';draw();setTimeout(()=>{const u=$('au');if(u)u.focus()},30)}
-function draw(){closeCtx();saveNav();if(view==='list'||view==='song'||view==='edit')return drawOld();let h='';
+function draw(){closeCtx();saveNav();if(view==='list'||view==='song'||view==='edit')return drawOld();setFsMode(false);let h='';
 if(view==='menu'){h=vMenu();notice=''}else if(view==='auth')h=vAuth();else if(view==='newgroup')h=vNew();else if(view==='join')h=vJoin();else if(view==='folders')h=hdr('f')+vFolders();else if(view==='members')h=hdr('m')+vMembers();else if(view==='folder')h=vFolder();
 $('app').innerHTML=h}
 function vMenu(){return(notice?'<p class="hint" style="color:var(--ac)">'+esc(notice)+'<\/p>':'')+'<h1>Cancionero<\/h1><div class="row ub">'+(me?'<span><b>'+esc(me)+'<\/b><\/span><button onclick="logout()">Salir<\/button>':'<span class="hint">Sin sesión<\/span><div class="row" style="margin:0"><button class="p" onclick="openAuth(\'login\')">Entrar<\/button><button onclick="openAuth(\'reg\')">Crear usuario<\/button><\/div>')+'<\/div><button class="item big" onclick="openAll()"><b>Acordes públicos<\/b><br><small>Cancionero abierto de todos ('+buildList(ALLD).length+'). Cualquiera puede ver y aportar.<\/small><\/button><button class="item big" onclick="openMe()"><b>Mis acordes<\/b><br><small>Tu colección personal ('+getPool().length+'). Solo tú ves tus cambios.<\/small><\/button><button class="item big" onclick="need(\'newgroup\')"><b>Crear grupo<\/b><br><small>Alabanza iglesia, campamento, retiro…<\/small><\/button><button class="item big" onclick="need(\'join\')"><b>Unirse a grupo<\/b><br><small>Con el nombre y la contraseña del grupo<\/small><\/button>'+(Object.keys(MG).length?'<h2>Mis grupos<\/h2><div id="l">'+Object.entries(MG).map(([g,n])=>'<button class="item" onclick="openG(\''+g+'\')"><b>'+esc(n)+'<\/b><\/button>').join('')+'<\/div>':'')}
@@ -198,7 +219,7 @@ function logout(){if(me)localStorage.removeItem('ac_groups_'+me);me='';localStor
 function need(w){if(!me){after=w;openAuth('login');return toast('Primero inicia sesión o crea un usuario')}view=w;if(w==='join')loadPub();draw()}
 function openAll(keep){stopPoll();ctx={t:'all'};G=null;apply(ALLD,true);if(!keep){view='list';q='';back='';pickMode=false}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw();startPubPoll()}
 function openMe(keep){stopPoll();ctx={t:'me'};G=null;apply(PD,true);if(!keep){view='list';q='';back='';pickMode=false}else{if(keep.curId){cur=songs.find(x=>x.id===keep.curId)||null;if(!cur&&view==='song')view='list'}}draw()}
-function toMenu(){stopPoll();ctx={t:'me'};G=null;cur=null;fid=null;apply(PD,false);view='menu';back='';pickMode=false;draw();R('/canciones').then(c=>{if(c!==null){ALLD=norm(c);ALLs=JSON.stringify(ALLD);try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}if(view==='menu')draw()}}).catch(()=>{});if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
+function toMenu(){stopPoll();setFsMode(false);ctx={t:'me'};G=null;cur=null;fid=null;apply(PD,false);view='menu';back='';pickMode=false;draw();R('/canciones').then(c=>{if(c!==null){ALLD=norm(c);ALLs=JSON.stringify(ALLD);try{localStorage.setItem('songs_all_v1',ALLs)}catch(e){}if(view==='menu')draw()}}).catch(()=>{});if(me)R('/users/'+me+'/groups').then(g=>{if(g!==null){MG=g||{};saveMG();if(view==='menu')draw()}}).catch(()=>{})}
 function vNew(){return'<div class="row"><button onclick="view=\'menu\';draw()">Volver<\/button><\/div><h1>Crear grupo<\/h1><div class="row"><input id="gn" placeholder="Nombre (ej. Alabanza iglesia)"><\/div><div class="row"><input id="gp" type="password" placeholder="Contraseña del grupo" autocomplete="new-password"><\/div><div class="row"><select id="gv"><option value="1">Público: aparece en la lista de grupos<\/option><option value="0">Privado: hay que saber el nombre exacto<\/option><\/select><\/div><p class="hint" id="er" style="color:#ff6b5e"><\/p><button class="p" onclick="createGroup()">Crear grupo<\/button><p class="hint">Quien tenga la contraseña podrá unirse. Tú serás el único que puede eliminar el grupo o expulsar miembros.<\/p>'}
 async function createGroup(){const n=v('gn').trim(),p=v('gp'),pub=v('gv')==='1';if(n.length<3||!gk(n))return err('El nombre necesita al menos 3 caracteres');if(p.length<4)return err('La contraseña necesita al menos 4 caracteres');
 try{const nk=gk(n);if(await R('/groupNames/'+nk))return err('Ya existe un grupo con ese nombre');const gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),salt=rs();
@@ -222,7 +243,7 @@ function vFolders(){const fs=Object.entries(G.folders||{}).sort((a,b)=>b[1].crea
 async function newFolder(){const n=v('fn').trim();if(!n)return toast('Escribe un nombre para la carpeta');const id='f'+Date.now().toString(36),f={name:n,by:me,created:Date.now(),note:'',items:[]};G.folders={...(G.folders||{}),[id]:f};try{await R('/groups/'+ctx.gid+'/folders/'+id,'PUT',f)}catch(e){toast('No se pudo guardar en la nube')}openF(id)}
 const canF=f=>f.by===me||G.meta.owner===me;
 function vFolder(){const f=(G.folders||{})[fid];if(!f){view='folders';return hdr('f')+vFolders()}const ed=canF(f),it=f.items||[];
-return'<div class="row"><button onclick="view=\'folders\';draw()">Carpetas<\/button><\/div>'+(ed?'<div class="row"><input id="fnm" value="'+ea(f.name)+'" onchange="fSet(\'name\',this.value)"><\/div>':'<h1>'+esc(f.name)+'<\/h1>')+'<p class="hint">Creada por '+esc(f.by)+(ed?'':' · solo quien la creó puede editarla')+'<\/p>'+(ed?'<textarea style="min-height:70px" placeholder="Nota general (ej. Domingo 7, culto de la mañana)" onchange="fSet(\'note\',this.value)">'+esc(f.note||'')+'<\/textarea>':(f.note?'<p>'+esc(f.note)+'<\/p>':''))+'<div id="l" style="display:block">'+(it.map((x,i)=>{const s=songs.find(z=>z.id===x.id);return'<div class="fi">'+(ed?'<input placeholder="Comentario (ej. Primera canción: con cejilla en 2)" value="'+ea(x.note||'')+'" onchange="fNote('+i+',this.value)">':(x.note?'<div class="fn">'+esc(x.note)+'<\/div>':''))+'<div class="row">'+(s?'<button class="item" style="flex:1;margin:0" onclick="back=\'folder\';go(\'song\',\''+s.id+'\')"><b>'+(i+1)+'. '+esc(s.title)+'<\/b><br><small>Tono: '+esc(s.key||'—')+'<\/small><\/button>':'<span class="hint">(canción eliminada)<\/span>')+(ed?'<button onclick="fMove('+i+',-1)">Subir<\/button><button onclick="fMove('+i+',1)">Bajar<\/button><button class="d" onclick="fDel('+i+')"><\/button>':'')+'<\/div><\/div>'}).join('')||'<p class="hint">La carpeta está vacía.<\/p>')+'<\/div>'+(ed?'<div class="row"><button class="p" onclick="startPick()">+ Añadir canción<\/button><button class="d" onclick="cf(this,delFolder)">Eliminar carpeta<\/button><\/div>':'')}
+return'<div class="row"><button onclick="view=\'folders\';draw()">Carpetas<\/button><\/div>'+(ed?'<div class="row"><input id="fnm" value="'+ea(f.name)+'" onchange="fSet(\'name\',this.value)"><\/div>':'<h1>'+esc(f.name)+'<\/h1>')+'<p class="hint">Creada por '+esc(f.by)+(ed?'':' · solo quien la creó puede editarla')+'<\/p>'+(ed?'<textarea style="min-height:70px" placeholder="Nota general (ej. Domingo 7, culto de la mañana)" onchange="fSet(\'note\',this.value)">'+esc(f.note||'')+'<\/textarea>':(f.note?'<p>'+esc(f.note)+'<\/p>':''))+'<div id="l" style="display:block">'+(it.map((x,i)=>{const s=songs.find(z=>z.id===x.id);return'<div class="fi">'+(ed?'<input placeholder="Comentario (ej. Primera canción: con cejilla en 2)" value="'+ea(x.note||'')+'" onchange="fNote('+i+',this.value)">':(x.note?'<div class="fn">'+esc(x.note)+'<\/div>':''))+'<div class="row">'+(s?'<button class="item" style="flex:1;margin:0" onclick="back=\'folder\';go(\'song\',\''+s.id+'\')"><b>'+(i+1)+'. '+esc(s.title)+'<\/b><br><small>Tono: '+esc(s.key||'—')+'<\/small><\/button>':'<span class="hint">(canción eliminada)<\/span>')+(ed?'<button onclick="fMove('+i+',-1)">Subir<\/button><button onclick="fMove('+i+',1)">Bajar<\/button><button class="d" onclick="fDel('+i+')">✖<\/button>':'')+'<\/div><\/div>'}).join('')||'<p class="hint">La carpeta está vacía.<\/p>')+'<\/div>'+(ed?'<div class="row"><button class="p" onclick="startPick()">+ Añadir canción<\/button><button class="d" onclick="cf(this,delFolder)">Eliminar carpeta<\/button><\/div>':'')}
 function openF(i){fid=i;view='folder';draw();scrollTo(0,0)}
 const sf=()=>R('/groups/'+ctx.gid+'/folders/'+fid,'PUT',G.folders[fid]).catch(()=>toast('No se pudo guardar en la nube'));
 function fSet(k,x){G.folders[fid][k]=x;sf()}
@@ -305,15 +326,18 @@ function closeRen(){renId=null;$('renbg').style.display='none'}
 function saveRen(){if(!renId)return;const s=songs.find(z=>z.id===renId),nt=$('reni').value.trim();if(!s||!nt)return;
 if(isDup(songs,nt,'',s.id))return toast('Ya existe otra canción con ese nombre');
 s.title=nt;save();closeRen();draw();toast('Nombre actualizado')}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeCtx();closeRen()}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){closeCtx();closeRen();if(fsMode)setFsMode(false)}
+  if((e.key==='f'||e.key==='F')&&view==='song'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName))setFsMode(!fsMode);
+});
 
 let lastFit=14,asOn=false,asRaf=0,asLast=0,asPos=0,wl=null;
 const SPD=[6,10,15,22,32,45,62,85];
 function fitSong(){const p=$('sp');if(!p||st.auto===false)return;const cs=getComputedStyle(p),pad=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight),avail=p.clientWidth-pad;let mx=1;p.textContent.split('\n').forEach(l=>{if(l.length>mx)mx=l.length});
 const pr=document.createElement('span');pr.style.cssText='position:absolute;visibility:hidden;white-space:pre;font:100px '+cs.fontFamily;pr.textContent='MMMMMMMMMM';document.body.appendChild(pr);const cw=pr.getBoundingClientRect().width/1000;pr.remove();
-let f=Math.floor(avail/(mx*cw)*10)/10;f=Math.max(8,Math.min(f,avail>700?22:20));p.style.fontSize=f+'px';lastFit=f}
-function asBar(){return'<div style="height:84px"></div><div id="asb"><button type="button" class="p" id="asbt" onclick="asToggle()">'+(asOn?'Pausar':'Iniciar desplazamiento')+'</button><span class="asv"><span class="lab">Velocidad</span><button type="button" onclick="asSpd(-1)">−</button><b id="asv">'+st.sp+'</b><button type="button" onclick="asSpd(1)">+</button></span></div>'}
-function asUI(){const b=$('asbt');if(b)b.textContent=asOn?'Pausar':'Iniciar desplazamiento'}
+let f=Math.floor(avail/(mx*cw)*10)/10;f=Math.max(8,Math.min(f,avail>700?24:22));p.style.fontSize=f+'px';lastFit=f}
+function asBar(){return'<div style="height:62px"></div><div id="asb"><button type="button" class="p" id="asbt" onclick="asToggle()">'+(asOn?'Pausar':'Desplazar')+'</button><span class="asv"><span class="lab">Vel.</span><button type="button" onclick="asSpd(-1)">−</button><b id="asv">'+st.sp+'</b><button type="button" onclick="asSpd(1)">+</button></span></div>'}
+function asUI(){const b=$('asbt');if(b)b.textContent=asOn?'Pausar':'Desplazar'}
 function asSpd(d){st.sp=Math.min(8,Math.max(1,(st.sp||3)+d));const e=$('asv');if(e)e.textContent=st.sp}
 function asToggle(){asOn?asStop():asStart()}
 function asStart(){if(asOn)return;asOn=true;asLast=0;asPos=window.scrollY;asUI();wake(true);asRaf=requestAnimationFrame(asTick)}
@@ -328,18 +352,21 @@ function shift(){return st.t-st.capo}
 function renderText(text){const s=shift();return text.split('\n').map(l=>{const t=tokLine(l,s);return t!==null?'<span class=\"c\">'+esc(t)+'</span>':esc(l)}).join('\n')}
 function keyOf(k,s){const c=pc(k.trim());return c?show(c,s):k}
 function drawOld(){const a=document.getElementById('app');
-if(view==='list'){const nq=nz(q).trim().split(/\s+/).filter(Boolean),f=songs.filter(s=>!nq.length||(h=>nq.every(t=>h.includes(t)))(nz(s.title)+' '+lyr(s.text).n)).sort((a,b)=>a.title.localeCompare(b.title,'es')),cnt=nq.length?f.length+' de '+songs.length+' canciones':songs.length+(songs.length===1?' canci\u00f3n':' canciones');
+if(view==='list'){setFsMode(false);const nq=nz(q).trim().split(/\s+/).filter(Boolean),f=songs.filter(s=>!nq.length||(h=>nq.every(t=>h.includes(t)))(nz(s.title)+' '+lyr(s.text).n)).sort((a,b)=>a.title.localeCompare(b.title,'es')),cnt=nq.length?f.length+' de '+songs.length+' canciones':songs.length+(songs.length===1?' canci\u00f3n':' canciones');
 a.innerHTML=hdr()+'<input id="q" type="search" placeholder="Buscar por título o letra…" value="'+esc(q)+'"><div class="row"><button class="p" onclick="newSong()">+ Nueva canción</button><button onclick="document.getElementById(\'imp\').click()">Importar archivo o foto</button><input id="imp" type="file" accept=".txt,.pdf,.docx,.odt,.ods,.odp,.xlsx,.xls,.csv,.rtf,.html,.htm,.md,.cho,.chordpro,text/*,image/*" multiple hidden onchange="imp(this)"></div><p class="hint" id="cnt">'+cnt+'</p><p class="hint" id="msg"></p><div id="l">'+(f.map(s=>'<button class="item" data-sid="'+s.id+'" onclick="pk(\''+s.id+'\')"><b>'+esc(s.title)+'</b><br><small>Tono: '+esc(s.key||'—')+'</small>'+snip(s,nq)+'</button>').join('')||'<p class="hint">No hay resultados.</p>')+'</div>';
 bindSongMenus();
 const i=document.getElementById('q');i.oninput=e=>{q=e.target.value;const p=i.selectionStart;draw();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}}
 else if(view==='song'){const s=cur,sh=shift();
-a.innerHTML='<div class="row"><button onclick="go(\'list\')">Volver</button><button onclick="edit()">Editar</button><button class="d" onclick="delSong(this)">Eliminar</button></div><h1>'+esc(s.title)+'</h1><p class="hint">'+esc(ctxLabel())+'</p>'
-+'<div class="ctl"><div class="row"><span class="lab">Tono</span><span><button onclick="ch(\'t\',-1)">−</button> <b>'+(st.t>0?'+':'')+st.t+'</b> <button onclick="ch(\'t\',1)">+</button></span></div>'
-+'<div class="row"><span class="lab">Cejilla</span><span><button onclick="ch(\'capo\',-1)">−</button> <b>'+(st.capo?'traste '+st.capo:'sin')+'</b> <button onclick="ch(\'capo\',1)">+</button></span></div>'
-+'<div class="row"><span class="lab">Texto</span><span><button onclick="fs(-1)">A−</button> <button onclick="fs(1)">A+</button> <button onclick="st.auto=true;draw()">Ajustar</button> <button onclick="st.flat=!st.flat;draw()">'+(st.flat?'♭':'♯')+'</button> <button onclick="st.t=0;st.capo=0;draw()">Restablecer</button></span></div>'
-+'<div class="hint">Tono de la canción: <b>'+esc(keyOf(s.key||'',st.t))+'</b>'+(st.capo?' · Tocas las formas de <b>'+esc(keyOf(s.key||'',sh))+'</b> con cejilla en el traste '+st.capo:'')+'</div></div>'
+a.innerHTML='<div class="fs-bar"><b>'+esc(s.title)+'</b><button type="button" onclick="setFsMode(false)">✕ Salir</button></div>'
++'<div class="row no-fs"><button onclick="go(\'list\')">Volver</button><button onclick="setFsMode(true)">⛶ Pantalla completa</button><button onclick="edit()">Editar</button><button class="d" onclick="delSong(this)">Eliminar</button></div>'
++'<h1 class="no-fs">'+esc(s.title)+'</h1><p class="hint no-fs">'+esc(ctxLabel())+'</p>'
++'<div class="ctl no-fs">'
++'<div class="grp"><span class="lab">Tono</span><button type="button" onclick="ch(\'t\',-1)">−</button><b>'+(st.t>0?'+':'')+st.t+'</b><button type="button" onclick="ch(\'t\',1)">+</button></div>'
++'<div class="grp"><span class="lab">Cejilla</span><button type="button" onclick="ch(\'capo\',-1)">−</button><b class="capo-v">'+(st.capo?'tr. '+st.capo:'sin')+'</b><button type="button" onclick="ch(\'capo\',1)">+</button></div>'
++'<div class="txt-grp"><button type="button" onclick="fs(-1)">A−</button><button type="button" onclick="fs(1)">A+</button><button type="button" onclick="st.auto=true;draw()">Ajustar</button><button type="button" onclick="st.flat=!st.flat;draw()">'+(st.flat?'♭':'♯')+'</button><button type="button" onclick="st.t=0;st.capo=0;draw()">Reset</button></div>'
++'<div class="hint">Tono: <b>'+esc(keyOf(s.key||'',st.t))+'</b>'+(st.capo?' · Formas de <b>'+esc(keyOf(s.key||'',sh))+'</b> (cejilla '+st.capo+')':'')+'</div></div>'
 +'<pre id="sp" style="font-size:'+(st.auto!==false?lastFit:st.fs)+'px">'+renderText(s.text)+'</pre>'+asBar();fitSong()}
-else{const s=editing;
+else{setFsMode(false);const s=editing;
 a.innerHTML='<h1>'+(s.isNew?'Nueva canción':'Editar')+'</h1><div class="row"><input id="et" placeholder="Título" value="'+esc(s.title)+'"></div><div class="row"><input id="ek" placeholder="Tono original (ej. G, Am)" value="'+esc(s.key||'')+'"></div><textarea id="ex" spellcheck="false" placeholder="INTRO\nC G Am F\nPrimera línea de letra\nF G C\nSegunda línea de letra">'+esc(s.text)+'</textarea><p class="hint">Estructura automática: sección (INTRO, CORO…), línea de acordes arriba y línea de letra debajo.</p><div class="row"><button class="p" onclick="commit()">Guardar</button><button onclick="reformatEdit()">Formatear líneas</button><button onclick="'+(s.isNew?"go('list')":"go('song',cur.id)")+'">Cancelar</button>'+(s.isNew?'':'<button class="d" onclick="del()">Eliminar</button>')+'</div>'}}
 function ch(k,d){st[k]=k==='capo'?Math.min(11,Math.max(0,st.capo+d)):st.t+d;draw()}
 function newSong(){editing={isNew:true,title:'',key:'',text:'INTRO\n\n\n'};view='edit';draw()}
