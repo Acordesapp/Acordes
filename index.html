@@ -667,17 +667,42 @@ const CHORD_SHAPES={
   'Bdim':[[-1,2,3,4,3,-1]]
 };
 
+/* Completa los acordes que faltan (6, m6, 9, m9, sus2, add9, dim, aug...) a partir de formas con cejilla */
+(function fillChordShapes(){
+  const R={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
+  const ES={'':[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,2,1,1,0,0],sus4:[0,2,2,2,0,0],sus2:[0,2,4,4,0,0],add9:[0,2,2,1,0,2],'6':[0,2,2,1,2,0],m6:[0,2,2,0,2,0],'9':[0,2,0,1,0,2],m9:[0,2,0,0,0,2],aug:[0,3,2,1,1,0]};
+  const AS={'':[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0],sus4:[-1,0,2,2,3,0],sus2:[-1,0,2,2,0,0],add9:[-1,0,2,4,2,0],'6':[-1,0,2,2,2,2],m6:[-1,0,2,2,1,2],'9':[-1,0,2,4,2,3],m9:[-1,0,2,4,1,0],dim:[-1,0,1,2,1,-1],aug:[-1,0,3,2,2,1]};
+  ['Cdim','C#dim','Edim','F#dim'].forEach(k=>{delete CHORD_SHAPES[k]});
+  const mv=(s,f)=>s.map(x=>x<0?-1:x+f);
+  const qs=[...new Set([...Object.keys(ES),...Object.keys(AS)])];
+  Object.keys(R).forEach(r=>{
+    const i=R[r],fe=(i-4+12)%12,fa=(i-9+12)%12;
+    qs.forEach(q=>{
+      const k=r+q;if(CHORD_SHAPES[k])return;
+      const out=[];
+      if(ES[q]&&fe<=9)out.push(mv(ES[q],fe));
+      if(AS[q]&&fa<=9)out.push(mv(AS[q],fa));
+      if(out.length)CHORD_SHAPES[k]=out;
+    });
+  });
+  if(CHORD_SHAPES.Edim)CHORD_SHAPES.Edim.unshift([0,1,2,0,-1,-1]);
+})();
+
 let chordVoicings={};
 let tipHideTimer=null,activeTipEl=null,activeTipChord='';
 
 function normalizeChordLookup(raw){
-  let c=String(raw||'').trim().replace(/^\/+|\)+$|\(+$/g,'').replace(/\/.*$/,'').replace(/\(?[xX]?\d+[xX]?\)?$/,'');
-  c=c.replace(/^(do|re|mi|fa|sol|la|si)/i,m=>{
+  let c=String(raw||'').trim().replace(/^\/+|\)+$|\(+$/g,'').trim(),bass='';
+  const sl=c.indexOf('/');if(sl>0){bass=c.slice(sl+1);c=c.slice(0,sl)}
+  /* Solo se quitan marcas de repetición como (x2) o 2x; los números del acorde (7, 9, 2...) se conservan */
+  c=c.replace(/\(?(?:[xX]\d+|\d+[xX])\)?$/,'');
+  const isAm=/^[A-G][#b]?(?:m|min|maj|M|dim|aug|sus|add|\+|°|-|\d|$)/.test(c);
+  if(!isAm)c=c.replace(/^(do|re|mi|fa|sol|la|si)/i,m=>{
     const map={do:'C',re:'D',mi:'E',fa:'F',sol:'G',la:'A',si:'B'};
     return map[m.toLowerCase()]||m;
   });
   c=c.replace(/^([a-gA-G])([#b]?)(.*)$/,(_,r,acc,rest)=>r.toUpperCase()+(acc||'')+(rest||''));
-  c=c.replace(/^([A-G][#b]?)-(.*)$/,'$1m$2');
+  c=c.replace(/^([A-G][#b]?)-(.*)$/,'$1m$2').replace(/-+$/,'');
   c=c.replace(/^([A-G][#b]?)min(.*)$/i,'$1m$2');
   c=c.replace(/^([A-G][#b]?)7M$/,'$1maj7');
   c=c.replace(/^([A-G][#b]?)M7$/,'$1maj7');
@@ -685,8 +710,11 @@ function normalizeChordLookup(raw){
   c=c.replace(/^([A-G][#b]?)add2$/,'$1add9');
   c=c.replace(/^([A-G][#b]?)°$/,'$1dim');
   c=c.replace(/^([A-G][#b]?)\+$/,'$1aug');
-
   let list=CHORD_SHAPES[c],label=c;
+  if(!list){
+    const alt=c.replace(/^([A-G][#b]?)2$/,'$1add9').replace(/^([A-G][#b]?)add9$/,'$12');
+    if(alt!==c&&CHORD_SHAPES[alt])list=CHORD_SHAPES[alt];
+  }
   if(!list){
     const m7=c.match(/^([A-G][#b]?m?7)/);
     if(m7&&CHORD_SHAPES[m7[1]]){list=CHORD_SHAPES[m7[1]];label=c+' ('+m7[1]+')'}
@@ -696,6 +724,7 @@ function normalizeChordLookup(raw){
     if(base&&CHORD_SHAPES[base[1]]){list=CHORD_SHAPES[base[1]];label=c+' ('+base[1]+')'}
   }
   if(!list)return null;
+  if(bass)label=(label===c?c:label.replace(c,c))+'/'+bass;
   const shapes=Array.isArray(list[0])?list:[list];
   const idx=Math.min(Math.max(0,chordVoicings[label]||0),shapes.length-1);
   return{name:label,frets:shapes[idx],idx,total:shapes.length};
@@ -743,7 +772,7 @@ function renderChordSVG(frets,size){
     const idxs=frets.map((f,i)=>f===lowest?i:-1).filter(i=>i>=0);
     if(idxs.length>=2){
       const first=idxs[0],last=idxs[idxs.length-1];
-      const validSpan=frets.slice(first,last+1).every(f=>f>=lowest);
+      const validSpan=first===frets.findIndex(f=>f>=0)&&(idxs.length>=3||last===5)&&frets.slice(first,last+1).every(f=>f>=lowest);
       if(validSpan){
         barreFret=lowest;
         barreStart=first;
